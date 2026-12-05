@@ -1,0 +1,42 @@
+{
+  "name": "agente-reclamos-ts",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Prototipo del agente de reclamos de Tienda Andina (Curso de Fundamentos de Agentes con IA) con la API de Claude y tool use",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/hecto932/agente-reclamos-ts.git"
+  },
+  "homepage": "https://github.com/hecto932/agente-reclamos-ts#readme",
+  "bugs": {
+    "url": "https://github.com/hecto932/agente-reclamos-ts/issues"
+  },
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "dev": "tsx watch src/index.ts",
+    "start": "tsx src/index.ts",
+    "chat": "tsx src/cli/chat.ts",
+    "casos": "tsx src/cli/run-test-cases.ts",
+    "test": "node --import tsx --test \"test/**/*.test.ts\"",
+    "test:e2e": "node --import tsx --test \"test/e2e/*.e2e.ts\"",
+    "test:redis": "node --import tsx --test \"test/integration/*.integration.ts\"",
+    "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/js/**\" --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 \"test/**/*.test.ts\"",
+    "typecheck": "tsc -p .",
+    "build:vercel": "tsx scripts/build-vercel.ts",
+    "redis:up": "docker compose up -d --wait",
+    "redis:down": "docker compose down"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.16.0",
+    "@upstash/redis": "^1.41.1"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "esbuild": "^0.28.2",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2"
+  }
+}

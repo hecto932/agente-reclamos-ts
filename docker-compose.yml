@@ -1,0 +1,30 @@
+# Redis en local con la misma API REST que Upstash (la que usa @upstash/redis en Vercel).
+# Solo para desarrollo: el token es público y Redis no guarda nada en disco.
+#
+#   npm run redis:up     # levanta y espera a que esté listo
+#   # en .env: KV_REST_API_URL=http://localhost:8079  y  KV_REST_API_TOKEN=token-local-solo-para-desarrollo
+#   npm run dev          # el banner dice "Estado: Upstash Redis"
+#   npm run redis:down
+services:
+  redis:
+    # Redis 7 o más: countAttempt usa EXPIRE ... NX.
+    image: redis:7-alpine
+    command: ["redis-server", "--save", "", "--appendonly", "no"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 15
+
+  redis-rest:
+    # Emulador de la API REST de Upstash: https://github.com/hiett/serverless-redis-http
+    image: hiett/serverless-redis-http:latest
+    environment:
+      SRH_MODE: env
+      SRH_TOKEN: token-local-solo-para-desarrollo
+      SRH_CONNECTION_STRING: redis://redis:6379
+    ports:
+      - "8079:80"
+    depends_on:
+      redis:
+        condition: service_healthy

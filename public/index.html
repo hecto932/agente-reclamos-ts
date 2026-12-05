@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Agente de reclamos · Tienda Andina</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23b4532a%22/%3E%3Ctext x=%2216%22 y=%2221%22 font-size=%2213%22 font-family=%22sans-serif%22 font-weight=%22700%22 fill=%22white%22 text-anchor=%22middle%22%3ETA%3C/text%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <span class="logo">TA</span>
+      <div>
+        <h1>Agente de reclamos · Tienda Andina</h1>
+        <p class="subtitle">Prototipo educativo · API de Claude con tool use · datos ficticios</p>
+      </div>
+    </div>
+    <div class="chips" id="config-chips"></div>
+  </header>
+
+  <main class="layout">
+    <!-- Columna 1: sesión y casos -->
+    <aside class="panel sidebar">
+      <section>
+        <h2>Sesión</h2>
+        <label>Cliente (identidad puesta por el sistema)
+          <select id="customer-select"></select>
+        </label>
+        <div class="two-columns">
+          <label>Tope de vueltas <input id="max-iterations-input" type="number" min="1" max="20" /></label>
+          <label>Presupuesto tokens <input id="token-budget-input" type="number" min="1000" step="1000" /></label>
+        </div>
+        <button id="new-session-button" class="primary">Nueva sesión</button>
+        <p class="note" id="session-info">Sin sesión.</p>
+      </section>
+
+      <details class="byok" id="key-panel">
+        <summary><h2>Usar tu propia API key</h2></summary>
+        <p class="note" id="key-intro">Opcional. Si no pones una, el agente usa la key del servidor.</p>
+
+        <div class="key-notice">
+          <h3>Cómo se usa tu key</h3>
+          <ul>
+            <li>Se guarda <b>solo en esta pestaña</b> (<code>sessionStorage</code>). Se borra al cerrarla o al pulsar <b>Olvidar</b>. Nunca va a <code>localStorage</code>.</li>
+            <li>Se envía por HTTPS en el header <code>X-Anthropic-Api-Key</code> <b>solo cuando mandas un mensaje</b>.</li>
+            <li>El servidor la usa en memoria únicamente para llamar a la API de Claude durante esa petición. <b>No la guarda</b> en la base de datos, en el historial, en el registro ni en los logs, y no la devuelve al navegador.</li>
+            <li><b>Aviso:</b> tu key pasa por el servidor de este despliegue, así que quien lo opera podría técnicamente verla. Compártela solo si confías en quien te dio el enlace.</li>
+            <li>El consumo se cobra a <b>tu</b> cuenta de Anthropic. Modelo: <b id="key-model">—</b>. Presupuesto por conversación: hasta <b id="key-budget">—</b> tokens.</li>
+          </ul>
+        </div>
+
+        <details class="key-notice">
+          <summary>Cómo crear una key segura para estas pruebas</summary>
+          <ol>
+            <li>Entra a <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener noreferrer">platform.claude.com/keys/api-keys</a> y pulsa <b>Create key</b> (si aparece, elige <b>Continue with an API key</b>).</li>
+            <li><b>Expires:</b> elige <b>3 hours</b> o <b>1 day</b>. La expiración no se puede cambiar después.</li>
+            <li><b>Linked account:</b> tú (personal key).</li>
+            <li><b>Scope:</b> <b>un solo workspace</b>, no “Organization”: esta app no envía el header <code>anthropic-workspace-id</code>.</li>
+            <li>Recomendado: usa un workspace dedicado a pruebas con un <b>Monthly spend limit</b>, que se configura en <a href="https://platform.claude.com/spending/spend-limits" target="_blank" rel="noopener noreferrer">platform.claude.com/spending/spend-limits</a>.</li>
+            <li>La Console muestra la key <b>una sola vez</b>: cópiala y pégala aquí. No la mandes por chat ni por correo.</li>
+          </ol>
+          <p class="note">Fuente: <a href="https://platform.claude.com/docs/en/get-api-key" target="_blank" rel="noopener noreferrer">Get your Claude API key</a> y <a href="https://platform.claude.com/docs/en/manage-claude/api-keys" target="_blank" rel="noopener noreferrer">Developer API keys</a>.</p>
+        </details>
+
+        <details class="key-notice">
+          <summary>Cómo eliminarla al terminar</summary>
+          <ol>
+            <li>Pulsa <b>Olvidar</b> aquí para borrarla de este navegador.</li>
+            <li>En <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener noreferrer">platform.claude.com/keys/api-keys</a>, en la fila de la key, elige <b>Disable</b> (se puede revertir) o <b>Delete</b> (es permanente).</li>
+            <li>Si sospechas que se filtró, usa <b>Delete</b> de inmediato. Si le pusiste expiración, igual deja de funcionar sola.</li>
+          </ol>
+        </details>
+
+        <form id="key-form" class="key-form" autocomplete="off">
+          <label>Tu API key
+            <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..." />
+          </label>
+          <label class="checkbox"><input type="checkbox" id="key-risks-checkbox" /> Leí cómo se usa mi key y entiendo los riesgos</label>
+          <div class="two-columns">
+            <button id="use-key-button" class="primary" type="submit" disabled>Usar mi key</button>
+            <button id="forget-key-button" type="button" disabled>Olvidar</button>
+          </div>
+          <p class="note" id="active-key-status"></p>
+        </form>
+      </details>
+
+      <section>
+        <h2>Casos de prueba</h2>
+        <p class="note">Un clic abre una sesión con el cliente del caso y deja el mensaje listo. Al responder, se evalúan las invariantes.</p>
+        <div id="test-case-list" class="case-list"></div>
+      </section>
+    </aside>
+
+    <!-- Columna 2: chat -->
+    <section class="panel chat">
+      <div class="meters">
+        <div class="meter">
+          <div class="meter-title"><span>Vueltas de este mensaje</span><b id="iteration-meter-text">0 / 6</b></div>
+          <div class="meter-track"><div id="iteration-meter-fill" class="meter-fill"></div></div>
+        </div>
+        <div class="meter">
+          <div class="meter-title"><span>Tokens usados</span><b id="token-meter-text">0 / 0</b></div>
+          <div class="meter-track"><div id="token-meter-fill" class="meter-fill"></div></div>
+        </div>
+      </div>
+      <div id="messages" class="messages">
+        <div class="empty">Crea una sesión o elige un caso de prueba para empezar.</div>
+      </div>
+      <form id="message-form" class="composer">
+        <textarea id="message-input" rows="2" placeholder="Escribe como el cliente… (Enter envía, Shift+Enter salto de línea)" disabled></textarea>
+        <button id="send-button" class="primary" disabled>Enviar</button>
+      </form>
+    </section>
+
+    <!-- Columna 3: flujo y estado -->
+    <section class="panel inspector">
+      <nav class="tabs" id="tabs">
+        <button data-tab="flow" class="active">Flujo</button>
+        <button data-tab="log">Registro <span id="log-count" class="count">0</span></button>
+        <button data-tab="queue">Cola y casos <span id="queue-count" class="count">0</span></button>
+        <button data-tab="memory">Memoria</button>
+        <button data-tab="mock-data">Datos simulados</button>
+      </nav>
+      <div class="tab-body">
+        <div id="tab-flow" class="tab active">
+          <div class="legend">
+            <span><i class="dot decide"></i>Decidir (modelo)</span>
+            <span><i class="dot execute"></i>Ejecutar (herramienta)</span>
+            <span><i class="dot observe"></i>Observar (resultado)</span>
+            <label class="toggle"><input type="checkbox" id="auto-scroll-toggle" checked /> auto-scroll</label>
+          </div>
+          <div id="flow" class="flow"><div class="empty">Aquí verás cada vuelta del bucle en vivo.</div></div>
+        </div>
+        <div id="tab-log" class="tab"><div id="log" class="table-scroll"></div></div>
+        <div id="tab-queue" class="tab"><div id="queue"></div></div>
+        <div id="tab-memory" class="tab"><div id="memory"></div></div>
+        <div id="tab-mock-data" class="tab"><div id="mock-data"></div></div>
+      </div>
+    </section>
+  </main>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>

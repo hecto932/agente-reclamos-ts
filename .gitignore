@@ -1,0 +1,22 @@
+# Dependencias y salidas generadas
+node_modules/
+.vercel/
+reportes/
+coverage/
+*.log
+
+# Variables de entorno: nunca se suben (vercel env pull crea .env.local).
+# Solo se versiona la plantilla .env.example.
+.env
+.env.*
+!.env.example
+
+# Llaves y certificados
+*.pem
+*.key
+
+# Sistema operativo y editores
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

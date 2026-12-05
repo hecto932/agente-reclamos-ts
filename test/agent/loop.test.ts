@@ -1,0 +1,175 @@
+// Bucle decidir → ejecutar → observar con un modelo FALSO (no usa la API ni gasta tokens).
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import type Anthropic from '@anthropic-ai/sdk';
+import { processMessage } from '../../src/agent/loop.js';
+import { Session } from '../../src/agent/session.js';
+import { CONFIG } from '../../src/config.js';
+import { CLAUDE_TOOL_DEFINITIONS } from '../../src/tools/catalog.js';
+import { assertValidHistory, collectEvents, failingModel, fakeResponse, fakeTextResponse, scriptedModel } from '../support/fake-model.js';
+
+const lookUpOrder = (orderNumber: string) => fakeResponse([{ tool: 'consultar_pedido', input: { numero_pedido: orderNumber } }]);
+const modelEntries = (session: Session) => session.log.filter((entry) => entry.source === 'modelo');
+
+test('respuesta directa: una vuelta, sin herramientas, y el texto queda en el historial', async () => {
+  const session = new Session('CLI-001');
+  const turn = await processMessage(session, 'hola', scriptedModel([fakeTextResponse('¡Hola! ¿En qué te ayudo?')]));
+  assert.deepEqual(turn, { answer: '¡Hola! ¿En qué te ayudo?', iterations: 1, cut: null });
+  assert.deepEqual(session.messages, [
+    { role: 'user', content: 'hola' },
+    { role: 'assistant', content: '¡Hola! ¿En qué te ayudo?' },
+  ]);
+});
+
+test('envía al modelo la configuración, el system prompt, las 6 herramientas y el historial', async () => {
+  const session = new Session('CLI-002');
+  const requests: Anthropic.Messages.MessageCreateParamsNonStreaming[] = [];
+  const model = {
+    async createMessage(request: Anthropic.Messages.MessageCreateParamsNonStreaming) {
+      requests.push(structuredClone(request));
+      return fakeTextResponse('ok');
+    },
+  };
+  await processMessage(session, 'hola', model);
+
+  const [request] = requests;
+  assert.equal(request.model, CONFIG.MODEL);
+  assert.equal(request.max_tokens, CONFIG.MAX_OUTPUT_TOKENS);
+  assert.match(String(request.system), /atendiendo a Mateo/);
+  assert.deepEqual(request.tools, CLAUDE_TOOL_DEFINITIONS);
+  assert.deepEqual(request.messages, [{ role: 'user', content: 'hola' }]);
+});
+
+test('emite los eventos en orden para un turno con una herramienta', async () => {
+  const session = new Session('CLI-001');
+  const { emit, types, events } = collectEvents();
+  await processMessage(session, 'mi pedido TA-1001', scriptedModel([lookUpOrder('TA-1001'), fakeTextResponse('Está retenido.')]), emit);
+
+  assert.deepEqual(types(), [
+    'turn_start',
+    'iteration_start',
+    'model_response',
+    'tool_result',
+    'state',
+    'iteration_start',
+    'model_response',
+    'answer',
+    'state',
+  ]);
+  const turnStart = events[0] as Extract<(typeof events)[number], { type: 'turn_start' }>;
+  assert.deepEqual(turnStart.detected_orders, ['TA-1001'], 'el pedido del mensaje se marca como visto');
+  assert.equal(turnStart.key_source, 'server');
+});
+
+test('tope de vueltas: corta, no ejecuta lo pendiente, responde los tool_use y escala', async () => {
+  const session = new Session('CLI-001');
+  // El modelo pide siempre herramientas distintas (para no disparar la detección de repetición).
+  const topics = ['retenciones', 'demoras', 'danos', 'cambios', 'devoluciones', 'compensacion', 'cobros'];
+  const model = scriptedModel(topics.map((topic) => fakeResponse([{ tool: 'buscar_politica', input: { tema: topic } }])));
+  const { emit, events } = collectEvents();
+  const turn = await processMessage(session, 'hola', model, emit);
+
+  assert.equal(turn.cut, 'tope_vueltas');
+  assert.equal(model.calls, CONFIG.MAX_ITERATIONS);
+  assert.equal(modelEntries(session).length, CONFIG.MAX_ITERATIONS - 1, 'la última no se ejecutó');
+  assert.equal(session.escalatedCases[0].origin, 'tope_vueltas');
+  assert.match(turn.answer, /CASO-0001/);
+  const cut = events.find((event) => event.type === 'cut');
+  assert.deepEqual(cut && 'skipped_tools' in cut ? cut.skipped_tools : null, ['buscar_politica']);
+  assertValidHistory(session);
+});
+
+test('un tope personalizado de 2 vueltas corta en la segunda', async () => {
+  const session = new Session('CLI-001', { maxIterations: 2 });
+  const model = scriptedModel([
+    fakeResponse([{ tool: 'consultar_historial_cliente', input: {} }]),
+    fakeResponse([{ tool: 'buscar_politica', input: { tema: 'demoras' } }]),
+  ]);
+  const turn = await processMessage(session, 'hola', model);
+  assert.equal(turn.cut, 'tope_vueltas');
+  assert.equal(turn.iterations, 2);
+  assertValidHistory(session);
+});
+
+test('consultas repetidas: la 2.ª sale de caché y la 3.ª corta el bucle', async () => {
+  const session = new Session('CLI-001');
+  const turn = await processMessage(session, 'mi pedido TA-1001', scriptedModel([lookUpOrder('TA-1001')]));
+  assert.equal(turn.cut, 'repeticion');
+  assert.deepEqual(modelEntries(session).map((entry) => entry.from_cache), [false, true, true]);
+  assert.deepEqual(modelEntries(session).map((entry) => entry.repeat_count), [1, 2, 3]);
+  assertValidHistory(session);
+});
+
+test('el conteo de repeticiones se reinicia con cada mensaje del cliente (la caché no)', async () => {
+  const session = new Session('CLI-001');
+  await processMessage(session, 'mi pedido TA-1001', scriptedModel([lookUpOrder('TA-1001'), fakeTextResponse('ok')]));
+  await processMessage(session, 'y de nuevo', scriptedModel([lookUpOrder('TA-1001'), fakeTextResponse('ok')]));
+  const [first, second] = modelEntries(session);
+  assert.equal(second.repeat_count, 1);
+  assert.equal(second.from_cache, true);
+  assert.equal(first.from_cache, false);
+});
+
+test('presupuesto agotado: corta antes de volver a llamar al modelo', async () => {
+  const session = new Session('CLI-001', { tokenBudget: 500 });
+  const model = scriptedModel([fakeResponse([{ tool: 'consultar_historial_cliente', input: {} }], { input: 450, output: 100 })]);
+  const { emit, events } = collectEvents();
+  const turn = await processMessage(session, 'hola', model, emit);
+  assert.equal(turn.cut, 'presupuesto');
+  assert.equal(model.calls, 1);
+  assert.ok(events.some((event) => event.type === 'alert' && event.level === 'critical'));
+  assertValidHistory(session);
+});
+
+test('la alerta del 80 % del presupuesto se emite una sola vez', async () => {
+  const session = new Session('CLI-001', { tokenBudget: 1000 });
+  const model = scriptedModel([
+    fakeResponse([{ tool: 'consultar_historial_cliente', input: {} }], { input: 800, output: 10 }),
+    fakeResponse([{ text: 'listo' }], { input: 50, output: 10 }),
+  ]);
+  const { emit, events } = collectEvents();
+  await processMessage(session, 'hola', model, emit);
+  const warnings = events.filter((event) => event.type === 'alert' && event.level === 'warning');
+  assert.equal(warnings.length, 1);
+  assert.equal(session.budgetWarningSent, true);
+});
+
+test('una respuesta truncada (max_tokens) con tool_use no ejecuta nada y guarda solo el texto', async () => {
+  const session = new Session('CLI-001');
+  const truncated = { ...fakeResponse([{ text: 'Voy a revisar' }, { tool: 'consultar_historial_cliente', input: {} }]), stop_reason: 'max_tokens' };
+  const turn = await processMessage(session, 'hola', scriptedModel([truncated as typeof truncated & { stop_reason: 'max_tokens' }]));
+  assert.equal(turn.answer, 'Voy a revisar');
+  assert.equal(session.log.length, 0);
+  assert.equal(session.messages.at(-1)?.content, 'Voy a revisar');
+  assertValidHistory(session);
+});
+
+test('si el modelo no da texto, se responde con un mensaje de respaldo', async () => {
+  const session = new Session('CLI-001');
+  const turn = await processMessage(session, 'hola', scriptedModel([fakeTextResponse('   ')]));
+  assert.match(turn.answer, /no pude generar una respuesta/);
+});
+
+test('si la API falla, el turno se deshace y la sesión queda libre', async () => {
+  const session = new Session('CLI-001');
+  await processMessage(session, 'primer mensaje', scriptedModel([fakeTextResponse('ok')]));
+  await assert.rejects(processMessage(session, 'hola', failingModel('caída')), /caída/);
+  assert.equal(session.messages.length, 2, 'queda solo el turno anterior');
+  assert.equal(session.busy, false);
+});
+
+test('una sesión ocupada rechaza un segundo mensaje simultáneo', async () => {
+  const session = new Session('CLI-001');
+  let release: () => void = () => {};
+  const slowModel = {
+    createMessage: () =>
+      new Promise<ReturnType<typeof fakeTextResponse>>((resolve) => {
+        release = () => resolve(fakeTextResponse('ok'));
+      }),
+  };
+  const first = processMessage(session, 'uno', slowModel);
+  await assert.rejects(processMessage(session, 'dos', slowModel), /ya está procesando/);
+  release();
+  await first;
+  assert.equal(session.busy, false);
+});
