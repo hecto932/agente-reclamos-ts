@@ -43,14 +43,15 @@ export function renderApiKeyPanel() {
   if (config) {
     query('#key-model').textContent = config.model;
     query('#key-budget').textContent = formatNumber(config.token_budget);
-    renderDeployedSource(config);
+    renderDeployedSource(config, '#deployed-source');
+    renderDeployedSource(config, '#intro-source');
   }
 }
 
 /** De qué commit del repo público sale el código que corre en esta página (para poder revisarlo). */
-function renderDeployedSource(config) {
+function renderDeployedSource(config, selector) {
   const repository = escapeHtml(config.repository_url);
-  query('#deployed-source').innerHTML = config.commit
+  query(selector).innerHTML = config.commit
     ? `Código de esta página: commit <a href="${repository}/tree/${escapeHtml(config.commit)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(config.commit.slice(0, 7))}</code></a> de <a href="${repository}" target="_blank" rel="noopener noreferrer">${repository.replace('https://', '')}</a>.`
     : `Código de esta página: <a href="${repository}" target="_blank" rel="noopener noreferrer">${repository.replace('https://', '')}</a> (versión local).`;
 }

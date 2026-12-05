@@ -137,6 +137,8 @@ Opcional: `MODELO`, `MAX_TOKENS`, `TOPE_VUELTAS`, `PRESUPUESTO_TOKENS`, `PRESUPU
 
 Pon tu key de Anthropic en el panel *Usar tu propia API key* (columna izquierda). Sin ella, el agente no responde.
 
+Al entrar, un aviso (una vez por pestaña) explica cómo funciona la app y por qué hace falta tu key, con un diagrama de a dónde viaja y por qué es seguro. Se puede volver a abrir con **¿Cómo funciona?** en la barra superior (`public/js/intro.js`).
+
 **Cómo se usa la key**
 
 - Se guarda solo en la pestaña del navegador (`sessionStorage`) y se borra al cerrarla o al pulsar *Olvidar*. Nunca va a `localStorage`.

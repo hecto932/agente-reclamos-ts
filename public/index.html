@@ -19,7 +19,10 @@
         <p class="subtitle">Prototipo educativo · API de Claude con tool use · datos ficticios</p>
       </div>
     </div>
-    <div class="chips" id="config-chips"></div>
+    <div class="topbar-actions">
+      <div class="chips" id="config-chips"></div>
+      <button id="intro-button" type="button" class="intro-trigger">¿Cómo funciona?</button>
+    </div>
   </header>
 
   <main class="layout">
@@ -146,6 +149,86 @@
       </div>
     </section>
   </main>
+
+  <!-- Disclaimer de bienvenida: se abre una vez por pestaña (public/js/intro.js) y se reabre con "¿Cómo funciona?". -->
+  <dialog id="intro-dialog" class="intro" aria-labelledby="intro-title">
+    <!-- El foco inicial va al título: así el modal abre arriba (y no desplazado hasta el primer enlace). -->
+    <h2 id="intro-title" tabindex="-1" autofocus>Antes de empezar: cómo funciona esta app</h2>
+    <p>Es un <b>prototipo educativo</b> con datos ficticios: un agente de reclamos que usa la API de Claude con herramientas.
+      El agente corre <b>en tu navegador</b>, y para hablar con Claude necesitas <b>tu propia API key de Anthropic</b>.
+      Este sitio no tiene una key propia: el consumo se cobra a <b>tu</b> cuenta.</p>
+
+    <svg class="intro-diagram" viewBox="0 0 780 300" role="img" aria-labelledby="intro-diagram-title intro-diagram-desc">
+      <title id="intro-diagram-title">A dónde viaja tu API key</title>
+      <desc id="intro-diagram-desc">El sitio estático solo entrega el código a tu navegador. Tu navegador guarda la key en esta pestaña y la manda directo a api.anthropic.com, que devuelve la respuesta. Cualquier otro destino, incluido este mismo sitio, está bloqueado por la política de seguridad (CSP).</desc>
+      <defs>
+        <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="diagram-arrow-head" d="M0,0 L10,5 L0,10 z" />
+        </marker>
+        <marker id="blocked-arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+          <path class="diagram-arrow-head blocked" d="M0,0 L10,5 L0,10 z" />
+        </marker>
+      </defs>
+
+      <!-- Sitio estático -->
+      <rect class="diagram-node site" x="10" y="35" width="170" height="110" rx="10" />
+      <text class="diagram-title" x="95" y="62">Sitio estático</text>
+      <text class="diagram-label" x="95" y="84">Vercel o servidor local</text>
+      <text class="diagram-label" x="95" y="104">solo entrega archivos</text>
+      <text class="diagram-label" x="95" y="124">no tiene API propia</text>
+
+      <!-- Tu navegador -->
+      <rect class="diagram-node browser" x="290" y="30" width="180" height="120" rx="10" />
+      <text class="diagram-title" x="380" y="56">Tu navegador</text>
+      <text class="diagram-label" x="380" y="74">esta pestaña</text>
+      <text class="diagram-label" x="380" y="100">interfaz + agente</text>
+      <text class="diagram-label" x="380" y="120">tu key en sessionStorage</text>
+
+      <!-- Anthropic -->
+      <rect class="diagram-node anthropic" x="600" y="35" width="170" height="110" rx="10" />
+      <text class="diagram-title" x="685" y="62">api.anthropic.com</text>
+      <text class="diagram-label" x="685" y="84">la API de Claude</text>
+      <text class="diagram-label" x="685" y="104">cobra a tu cuenta</text>
+
+      <!-- Otro destino (bloqueado) -->
+      <rect class="diagram-node blocked" x="270" y="215" width="220" height="75" rx="10" />
+      <text class="diagram-title" x="380" y="240">Cualquier otro destino</text>
+      <text class="diagram-label" x="380" y="259">incluido este mismo sitio</text>
+      <text class="diagram-label blocked" x="380" y="278">bloqueado por la CSP</text>
+
+      <!-- Flechas -->
+      <line class="diagram-arrow" x1="180" y1="70" x2="288" y2="70" marker-end="url(#arrow-head)" />
+      <text class="diagram-arrow-label" x="234" y="62">① el código</text>
+      <text class="diagram-arrow-label" x="234" y="86">sin key</text>
+
+      <line class="diagram-arrow" x1="470" y1="70" x2="598" y2="70" marker-end="url(#arrow-head)" />
+      <text class="diagram-arrow-label" x="535" y="62">② key + mensaje</text>
+      <text class="diagram-arrow-label" x="535" y="86">directo, HTTPS</text>
+
+      <line class="diagram-arrow" x1="600" y1="115" x2="472" y2="115" marker-end="url(#arrow-head)" />
+      <text class="diagram-arrow-label" x="535" y="132">③ respuesta</text>
+
+      <line class="diagram-arrow blocked" x1="380" y1="150" x2="380" y2="213" marker-end="url(#blocked-arrow-head)" />
+      <circle class="diagram-cross" cx="380" cy="181" r="10" />
+      <text class="diagram-cross-mark" x="380" y="186">✗</text>
+      <text class="diagram-arrow-label start" x="398" y="186">tu key, a otro lado</text>
+    </svg>
+
+    <h3>Por qué es seguro</h3>
+    <ul class="intro-points">
+      <li><b>Tu key se queda en esta pestaña</b> (<code>sessionStorage</code>): se borra al cerrarla o al pulsar <b>Olvidar</b>. Nunca va a <code>localStorage</code>.</li>
+      <li><b>Viaja directo a Anthropic:</b> tu navegador la manda solo a <code>api.anthropic.com</code>, y solo cuando envías un mensaje.</li>
+      <li><b>Este sitio no puede recibirla:</b> es estático, no tiene servidor ni API. Además, su política de seguridad (CSP) solo permite conectarse a <code>api.anthropic.com</code>: el navegador bloquea cualquier otro envío, incluso a este mismo sitio.</li>
+      <li><b>Compruébalo tú:</b> abre las herramientas de desarrollo (F12) → <b>Red</b> y envía un mensaje. La única petición con tu key va a <code>api.anthropic.com/v1/messages</code>.</li>
+      <li><b>Lo que no controlamos:</b> extensiones del navegador con permiso para leer páginas. Usa una key de corta duración y con límite de gasto (en el panel de la key explicamos cómo).</li>
+    </ul>
+    <p class="note" id="intro-source"></p>
+
+    <div class="intro-actions">
+      <button id="intro-close-button" type="button">Cerrar</button>
+      <button id="intro-accept-button" type="button" class="primary">Entendido, poner mi API key</button>
+    </div>
+  </dialog>
 
   <script type="module" src="/js/main.js"></script>
 </body>

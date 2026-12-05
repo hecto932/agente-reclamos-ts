@@ -2,6 +2,7 @@
 import { engine } from './agent.js';
 import { bindApiKeyPanel, getUserApiKey, renderApiKeyPanel, renderConfigChips } from './byok.js';
 import { escapeHtml, formatNumber, query } from './dom.js';
+import { bindIntro, showIntroOnce } from './intro.js';
 import { appendChatMessage, handleAgentEvent } from './render-flow.js';
 import { renderMockData, renderTestCaseList } from './render-reference.js';
 import { renderSessionState, resetLogView, updateMeters } from './render-session.js';
@@ -130,11 +131,13 @@ function bindControls() {
   };
 
   bindApiKeyPanel();
+  bindIntro();
 }
 
 bindControls();
 try {
   init();
+  showIntroOnce();
 } catch (error) {
   document.body.insertAdjacentHTML('afterbegin', `<div class="alert critical startup">No se pudo iniciar la UI: ${escapeHtml(error.message)}</div>`);
 }

@@ -172,6 +172,36 @@ async function answerAnthropic(params: { requestId: string; request: { url: stri
 const headerValue = (headers: Record<string, string>, name: string) =>
   Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
 
+// Va primero: los demás tests asumen el disclaimer cerrado.
+test('al entrar se abre el disclaimer con el diagrama; se cierra, no vuelve a salir en la pestaña y se reabre', { skip }, async () => {
+  await waitFor(`document.querySelector('#intro-dialog')?.open`, 'el disclaimer abierto');
+  const intro = await evaluate<Record<string, unknown>>(`({
+    text: document.querySelector('#intro-dialog').textContent,
+    hasDiagram: Boolean(document.querySelector('#intro-dialog svg.intro-diagram')),
+    source: document.querySelector('#intro-source').textContent,
+  })`);
+  assert.match(String(intro.text), /tu propia API key/);
+  assert.match(String(intro.text), /api\.anthropic\.com/);
+  assert.equal(intro.hasDiagram, true);
+  assert.match(String(intro.source), /github\.com\/hecto932\/agente-reclamos-ts/);
+
+  await evaluate(`document.querySelector('#intro-accept-button').click()`);
+  // El evento 'close' del <dialog> llega en una tarea aparte.
+  await waitFor(`sessionStorage.getItem('ta.intro_seen')`, 'el disclaimer marcado como visto');
+  const accepted = await evaluate<Record<string, unknown>>(`({
+    open: document.querySelector('#intro-dialog').open,
+    seen: sessionStorage.getItem('ta.intro_seen'),
+    keyPanelOpen: document.querySelector('#key-panel').open,
+    focused: document.activeElement?.id,
+  })`);
+  assert.deepEqual(accepted, { open: false, seen: '1', keyPanelOpen: true, focused: 'api-key-input' });
+
+  await evaluate(`document.querySelector('#intro-button').click()`);
+  assert.equal(await evaluate(`document.querySelector('#intro-dialog').open`), true, 'se reabre con ¿Cómo funciona?');
+  await evaluate(`document.querySelector('#intro-close-button').click()`);
+  assert.equal(await evaluate(`document.querySelector('#intro-dialog').open`), false);
+});
+
 test('la UI carga la configuración, los clientes, los casos y los datos simulados', { skip }, async () => {
   await waitFor(`document.querySelectorAll('#test-case-list .case-card').length === 8`, 'la lista de casos');
   const loaded = await evaluate<Record<string, unknown>>(`({
