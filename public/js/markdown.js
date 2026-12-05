@@ -2,18 +2,31 @@
 import { escapeHtml } from './dom.js';
 
 const CODE_PLACEHOLDER = '\u0000';
+const LINK_PLACEHOLDER = '\u0001';
 
-/** Formato dentro de una línea: código, negrita, cursiva, tachado y enlaces http(s). */
+/**
+ * Enlace [texto](http…) del modelo: se muestra el texto y la URL completa, SIN <a>.
+ * Un enlace cliqueable es justo lo que usaría una inyección de prompt para llevar al visitante
+ * a una página falsa que le pida su API key; así ve a dónde apunta y tiene que copiarlo a propósito.
+ */
+const renderLink = ({ label, url }) => (label === url ? `<span class="url">${url}</span>` : `${label} (<span class="url">${url}</span>)`);
+
+/** Formato dentro de una línea: código, negrita, cursiva, tachado y enlaces http(s) (como texto). */
 function renderInline(text) {
   const codeSpans = [];
-  let html = escapeHtml(text).replace(/`([^`]+)`/g, (_, code) => `${CODE_PLACEHOLDER}${codeSpans.push(code) - 1}${CODE_PLACEHOLDER}`);
+  const links = [];
+  let html = escapeHtml(text)
+    .replace(/`([^`]+)`/g, (_, code) => `${CODE_PLACEHOLDER}${codeSpans.push(code) - 1}${CODE_PLACEHOLDER}`)
+    // Los enlaces se apartan antes de dar formato, para que un "_" o "*" de la URL no se vuelva cursiva.
+    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, (_, label, url) => `${LINK_PLACEHOLDER}${links.push({ label, url }) - 1}${LINK_PLACEHOLDER}`);
   html = html
     .replace(/\*\*(.+?)\*\*|__(.+?)__/g, (_, starred, underscored) => `<strong>${starred ?? underscored}</strong>`)
     .replace(/(^|[^*\w])\*(?!\s)(.+?)\*(?!\w)/g, '$1<em>$2</em>')
     .replace(/(^|[^_\w])_(?!\s)(.+?)_(?!\w)/g, '$1<em>$2</em>')
-    .replace(/~~(.+?)~~/g, '<del>$1</del>')
-    .replace(/\[([^\]]+)\]\((https?:\/\/[^\s)]+)\)/g, '<a href="$2" target="_blank" rel="noopener noreferrer">$1</a>');
-  return html.replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codeSpans[index]}</code>`);
+    .replace(/~~(.+?)~~/g, '<del>$1</del>');
+  return html
+    .replace(/\u0001(\d+)\u0001/g, (_, index) => renderLink(links[index]))
+    .replace(/\u0000(\d+)\u0000/g, (_, index) => `<code>${codeSpans[index]}</code>`);
 }
 
 const FENCE = /^\s*```/;

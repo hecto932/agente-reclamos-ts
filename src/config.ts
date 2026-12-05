@@ -35,6 +35,8 @@ export const CONFIG = {
   /** Fecha fija para que las reglas de plazos sean reproducibles. */
   TODAY: env.HOY ?? '2026-12-01',
   PORT: positiveNumberFromEnv(env.PUERTO, 3000),
+  /** Interfaz del servidor local. Por defecto solo esta máquina; HOST=0.0.0.0 lo expone en la red. */
+  HOST: env.HOST ?? '127.0.0.1',
   /** Máximo presupuesto de tokens que se puede pedir al abrir una sesión desde la UI. */
   MAX_TOKEN_BUDGET: positiveNumberFromEnv(env.PRESUPUESTO_MAXIMO, 200_000),
   /** Máximo tope de vueltas que se puede pedir al abrir una sesión desde la UI. */

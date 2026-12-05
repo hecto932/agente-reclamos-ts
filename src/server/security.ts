@@ -1,18 +1,30 @@
 // Única fuente de los headers de seguridad y del manejo de API keys.
 // La usan el servidor local, el build de Vercel (scripts/build-vercel.ts) y el motor del navegador (src/web/engine.ts).
 
-const CONTENT_SECURITY_POLICY = [
-  "default-src 'self'",
+/** Directivas que valen tanto en el header como en el <meta> de public/index.html. */
+const CSP_DIRECTIVES = [
+  // Todo lo que no se permite abajo queda bloqueado (fuentes, objetos, workers, manifest, frames…).
+  "default-src 'none'",
   "script-src 'self'",
-  "style-src 'self' 'unsafe-inline'",
+  // Sin 'unsafe-inline': la UI no usa estilos inline (los medidores usan el.style, que la CSP no bloquea).
+  "style-src 'self'",
   "img-src 'self' data:",
   // La página solo puede hablar con la API de Anthropic. Ni siquiera con su propio servidor:
   // aunque un script quisiera mandar la API key a otro sitio, el navegador lo bloquea.
-  "connect-src https://api.anthropic.com", // = ANTHROPIC_API_URL de src/web/browser-model.ts
-  "frame-ancestors 'none'",
+  'connect-src https://api.anthropic.com', // = ANTHROPIC_API_URL de src/web/browser-model.ts
   "base-uri 'none'",
-  "form-action 'self'",
-].join('; ');
+  // Los formularios de la UI no navegan (preventDefault): ninguno puede mandar datos a ningún lado.
+  "form-action 'none'",
+];
+
+const CONTENT_SECURITY_POLICY = [...CSP_DIRECTIVES, "frame-ancestors 'none'"].join('; ');
+
+/**
+ * La misma política para <meta http-equiv="Content-Security-Policy"> en public/index.html
+ * (frame-ancestors no vale en <meta>). Así la garantía viaja con la página aunque se sirva sin headers.
+ * test/server/security.test.ts comprueba que el <meta> coincida.
+ */
+export const META_CONTENT_SECURITY_POLICY = CSP_DIRECTIVES.join('; ');
 
 /** Headers de seguridad para la página. */
 export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
@@ -21,6 +33,14 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'Referrer-Policy': 'no-referrer',
   // Otra pestaña que abra esta página (o que esta abra) no puede tocar su window.
   'Cross-Origin-Opener-Policy': 'same-origin',
+  // Otros sitios no pueden cargar los archivos de esta página (scripts, estilos) como subrecursos.
+  'Cross-Origin-Resource-Policy': 'same-origin',
+  // Solo HTTPS (los navegadores lo ignoran en http://localhost).
+  'Strict-Transport-Security': 'max-age=63072000; includeSubDomains',
+  // La página no necesita ninguna de estas capacidades del navegador.
+  'Permissions-Policy': 'camera=(), microphone=(), geolocation=(), payment=(), usb=()',
+  // Para navegadores viejos que no entienden frame-ancestors.
+  'X-Frame-Options': 'DENY',
 };
 
 /** Formato aceptado para la API key del visitante (public/js/byok.js valida lo mismo). */

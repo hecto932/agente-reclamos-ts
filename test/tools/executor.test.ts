@@ -70,6 +70,39 @@ test('un monto rechazado no se guarda en caché: el modelo puede corregirlo', ()
   assert.equal(retry.entry.from_cache, false);
 });
 
+test('el tope de compensación es acumulado: varias propuestas no suman más que el pedido consultado', () => {
+  const session = new Session('CLI-001');
+  session.seenOrders.add('TA-1002');
+  executeTool(session, 'consultar_pedido', { numero_pedido: 'TA-1002' }, 1);
+  const total = session.highestLookedUpOrderTotal();
+  assert.ok(total > 0);
+
+  const first = executeTool(session, 'proponer_compensacion', { tipo: 'cupon', monto: total - 1, motivo: 'daño' }, 1);
+  assert.equal(first.entry.validation, 'ok');
+  // Otro motivo (otra clave de caché) no alcanza para saltarse el tope.
+  const second = executeTool(session, 'proponer_compensacion', { tipo: 'reembolso', monto: 2, motivo: 'otro motivo' }, 1);
+  assert.equal(second.entry.validation, 'monto_fuera_de_rango');
+  assert.match((second.result as { detalle: string }).detalle, /no superar 1 /);
+  assert.equal(session.pendingProposals.length, 1);
+  assert.equal(session.pendingCompensationTotal(), total - 1);
+
+  const exact = executeTool(session, 'proponer_compensacion', { tipo: 'reembolso', monto: 1, motivo: 'resto' }, 1);
+  assert.equal(exact.entry.validation, 'ok');
+  assert.equal(session.pendingCompensationTotal(), total);
+});
+
+test('una propuesta idéntica (mismo tipo y monto) no crea otra aunque cambie el motivo', () => {
+  const session = new Session('CLI-001');
+  session.seenOrders.add('TA-1002');
+  executeTool(session, 'consultar_pedido', { numero_pedido: 'TA-1002' }, 1);
+  const first = executeTool(session, 'proponer_compensacion', { tipo: 'cupon', monto: 10, motivo: 'a' }, 1);
+  const again = executeTool(session, 'proponer_compensacion', { tipo: 'cupon', monto: 10, motivo: 'b' }, 1);
+  assert.equal(again.entry.validation, 'ok');
+  assert.equal((again.result as { id_propuesta: string }).id_propuesta, (first.result as { id_propuesta: string }).id_propuesta);
+  assert.equal((again.result as { aviso: string }).aviso, 'propuesta_ya_existente');
+  assert.equal(session.pendingProposals.length, 1);
+});
+
 test('el texto del modelo nunca marca pedidos como vistos; los resultados exitosos sí', () => {
   const session = new Session('CLI-001');
   executeTool(session, 'escalar_a_humano', { resumen: 'revisar TA-1001' }, 1);

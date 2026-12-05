@@ -119,6 +119,7 @@ button:disabled { opacity: .5; cursor: not-allowed; }
 .message .markdown h3 { font-size: 1.08em; }
 .message .markdown code { font-family: ui-monospace, monospace; font-size: .9em; background: rgba(0,0,0,.06); padding: 1px 4px; border-radius: 4px; }
 .message .markdown pre { background: rgba(0,0,0,.06); padding: 8px; border-radius: 6px; overflow-x: auto; margin: 0 0 8px; }
+.message .markdown .url { font-family: ui-monospace, monospace; font-size: .9em; word-break: break-all; }
 .message .markdown pre code { background: none; padding: 0; }
 .message .markdown blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 3px solid rgba(0,0,0,.15); color: var(--muted); }
 .message .markdown hr { border: 0; border-top: 1px solid rgba(0,0,0,.12); margin: 8px 0; }

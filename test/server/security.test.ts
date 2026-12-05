@@ -1,18 +1,43 @@
 // Headers de seguridad y manejo de API keys.
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { API_KEY_PATTERN, SECURITY_HEADERS, redactApiKeys } from '../../src/server/security.js';
+import { API_KEY_PATTERN, META_CONTENT_SECURITY_POLICY, SECURITY_HEADERS, redactApiKeys } from '../../src/server/security.js';
 
 test('la CSP solo permite recursos propios y no permite scripts inline ni iframes', () => {
   const csp = SECURITY_HEADERS['Content-Security-Policy'];
-  assert.match(csp, /default-src 'self'/);
+  assert.match(csp, /default-src 'none'/);
   assert.match(csp, /script-src 'self'(;|$)/);
+  assert.match(csp, /style-src 'self'(;|$)/);
   assert.match(csp, /frame-ancestors 'none'/);
   assert.match(csp, /base-uri 'none'/);
-  assert.ok(!/script-src[^;]*unsafe-inline/.test(csp));
+  assert.match(csp, /form-action 'none'/);
+  assert.ok(!/unsafe-inline|unsafe-eval/.test(csp));
   assert.equal(SECURITY_HEADERS['X-Content-Type-Options'], 'nosniff');
   assert.equal(SECURITY_HEADERS['Referrer-Policy'], 'no-referrer');
   assert.equal(SECURITY_HEADERS['Cross-Origin-Opener-Policy'], 'same-origin');
+  assert.equal(SECURITY_HEADERS['Cross-Origin-Resource-Policy'], 'same-origin');
+  assert.equal(SECURITY_HEADERS['X-Frame-Options'], 'DENY');
+  assert.match(SECURITY_HEADERS['Strict-Transport-Security'], /^max-age=\d{8,}/);
+  assert.match(SECURITY_HEADERS['Permissions-Policy'], /camera=\(\)/);
+});
+
+test('public/index.html lleva la misma CSP en un <meta>, antes de cualquier recurso', () => {
+  const html = readFileSync(new URL('../../public/index.html', import.meta.url), 'utf8');
+  const meta = html.match(/<meta http-equiv="Content-Security-Policy" content="([^"]+)"/);
+  assert.ok(meta, 'falta el <meta> con la CSP');
+  assert.equal(meta[1], META_CONTENT_SECURITY_POLICY);
+  // Es la del header sin frame-ancestors (no vale en <meta>).
+  assert.equal(`${META_CONTENT_SECURITY_POLICY}; frame-ancestors 'none'`, SECURITY_HEADERS['Content-Security-Policy']);
+  assert.ok(html.indexOf('http-equiv="Content-Security-Policy"') < html.search(/<link|<script/));
+});
+
+test('el campo de la API key pide a navegador y gestores de contraseñas que no la guarden', () => {
+  const html = readFileSync(new URL('../../public/index.html', import.meta.url), 'utf8');
+  const input = html.match(/<input id="api-key-input"[^>]*>/s)?.[0] ?? '';
+  for (const attribute of ['autocomplete="off"', 'data-1p-ignore', 'data-lpignore="true"', 'data-bwignore']) {
+    assert.ok(input.includes(attribute), attribute);
+  }
 });
 
 test('la página solo puede conectarse a la API de Anthropic: ni siquiera a su propio servidor', () => {

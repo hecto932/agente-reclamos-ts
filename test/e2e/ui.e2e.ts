@@ -105,7 +105,7 @@ before(async () => {
   server = startLocalServer(0);
   await new Promise<void>((resolve) => server.once('listening', resolve));
   console.log = originalLog;
-  baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`;
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
   profileDir = mkdtempSync(join(tmpdir(), 'ta-e2e-'));
   // --disable-web-security solo apaga CORS (la respuesta falsa de api.anthropic.com no pasa por un preflight real).

@@ -99,7 +99,7 @@ Los identificadores del código están en inglés. Lo que ve el modelo o la pers
 | Un pedido de otro cliente se devuelve como "no encontrado"; en el registro queda como `rechazo_propiedad`. | `tools/catalog.ts` → `findOwnOrder` |
 | La identidad la pone el sistema. Ninguna herramienta acepta `cliente_id` porque el esquema rechaza campos extra. | `agent/session.ts`, `tools/guards.ts` → `validateSchema` |
 | Las compensaciones van a una cola de pendientes. No existe ninguna función para aprobar o ejecutar. | `tools/catalog.ts` → `proponer_compensacion` |
-| El monto no puede superar el pedido consultado más alto (decisión del prototipo, nota 3 de la arquitectura). | `tools/catalog.ts` → `proponer_compensacion` |
+| El monto no puede superar el pedido consultado más alto (decisión del prototipo, nota 3 de la arquitectura). El tope es **acumulado**: la suma de las propuestas pendientes tampoco puede superarlo, y una propuesta idéntica (mismo tipo y monto) devuelve la que ya existe. | `tools/catalog.ts` → `proponer_compensacion` |
 | Consultas repetidas: la 2.ª sale de caché con un aviso y la 3.ª corta el bucle y escala. | `tools/executor.ts` paso 5, `agent/loop.ts` |
 | Tope de 6 vueltas: lo que el modelo pida después de la última vuelta no se ejecuta, y el sistema escala. | `agent/loop.ts` |
 | Presupuesto de tokens por conversación, con alerta al 80 % y corte al 100 %. | `agent/loop.ts` |
@@ -116,6 +116,11 @@ El objetivo es que **cualquiera** pruebe el agente con **su propia** API key, co
 - El bucle, las herramientas y los controles corren en la pestaña del visitante (`src/web/engine.ts`), y el SDK llama directo a `https://api.anthropic.com` (`src/web/browser-model.ts`, con `dangerouslyAllowBrowser`).
 - El sitio es **estático**: no hay endpoint propio que pueda recibir la key.
 - La CSP solo permite `connect-src https://api.anthropic.com`, así que el **navegador** bloquea cualquier intento de mandar datos a otro origen, incluido el propio sitio. Lo comprueba `npm run test:e2e`.
+- La CSP va como header **y** como `<meta>` en `public/index.html`, así que la garantía sigue en pie aunque la página se sirva sin headers. Un test comprueba que las dos coincidan. Además, `default-src 'none'`, sin `unsafe-inline`, y `form-action 'none'`. Los otros headers son `Strict-Transport-Security`, `Permissions-Policy`, `Cross-Origin-Resource-Policy`, `X-Frame-Options`, `nosniff` y `no-referrer`, todos definidos en `src/server/security.ts`.
+- El campo de la key les pide al navegador y a los gestores de contraseñas (1Password, LastPass, Bitwarden) que **no** ofrezcan guardarla.
+- Los enlaces que escribe el modelo se muestran **como texto con la URL completa**, sin `<a>`. Si una inyección de prompt intenta llevar al visitante a una página falsa que le pida la key, la URL queda a la vista y no basta con un clic.
+- `npm start` y `npm run dev` escuchan solo en `127.0.0.1`. Usa `HOST=0.0.0.0` si quieres abrirlo en tu red.
+- La CLI quita los caracteres de control de lo que imprime del modelo (`sanitizeForTerminal`), para que no pueda mandar secuencias de escape a tu terminal.
 
 > **Nota para la clase:** en un producto real, el bucle y los controles van en el **servidor**: ahí el cliente no puede saltárselos. Aquí corren en el navegador porque los datos son ficticios y la key es del propio visitante, así que no hay nada que proteger de él.
 

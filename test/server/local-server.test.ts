@@ -15,7 +15,7 @@ before(async () => {
   server = startLocalServer(0);
   await new Promise<void>((resolve) => server.once('listening', resolve));
   console.log = originalLog;
-  baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`;
+  baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 });
 after(() => server.close());
 
@@ -23,7 +23,7 @@ after(() => server.close());
 function rawGet(path: string): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const { port } = server.address() as AddressInfo;
-    httpRequest({ host: 'localhost', port, path }, (response) => {
+    httpRequest({ host: '127.0.0.1', port, path }, (response) => {
       let body = '';
       response.on('data', (chunk) => (body += chunk));
       response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));

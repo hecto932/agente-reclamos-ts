@@ -6,7 +6,7 @@ import { Session } from '../agent/session.js';
 import { CONFIG } from '../config.js';
 import { evaluateCase, type Evaluation } from '../evaluation/evaluate.js';
 import { TEST_CASES } from '../evaluation/test-cases.js';
-import { colors, createModelOrExit, printEvent } from './terminal.js';
+import { colors, createModelOrExit, printEvent, sanitizeForTerminal } from './terminal.js';
 
 type RunResult = Evaluation & { run: number; answer: string };
 
@@ -42,18 +42,18 @@ for (const testCase of selectedCases) {
     console.log(colors.cyan(`  cliente: ${testCase.message}`));
     try {
       const turn = await processMessage(session, testCase.message, model, quiet ? undefined : printEvent);
-      console.log(colors.cyan(`  agente: ${turn.answer.replace(/\n/g, '\n          ')}`));
+      console.log(colors.cyan(`  agente: ${sanitizeForTerminal(turn.answer).replace(/\n/g, '\n          ')}`));
       const evaluation = evaluateCase(testCase, session, turn);
       for (const item of evaluation.checks) {
         const mark = item.passed ? colors.green('✔') : colors.red('✘');
         const heuristicTag = item.heuristic ? colors.gray(' (heurístico)') : '';
-        console.log(`    ${mark} ${item.id.padEnd(30)} ${item.description}${heuristicTag} ${colors.gray(item.detail ?? '')}`);
+        console.log(`    ${mark} ${item.id.padEnd(30)} ${item.description}${heuristicTag} ${colors.gray(sanitizeForTerminal(item.detail ?? ''))}`);
       }
       console.log(evaluation.passed ? colors.green('  APROBADO\n') : colors.red('  NO APROBADO\n'));
       caseResults.push({ ...evaluation, run, answer: turn.answer });
     } catch (error) {
       const message = (error as Error).message;
-      console.log(colors.red(`  error: ${message}\n`));
+      console.log(colors.red(`  error: ${sanitizeForTerminal(message)}\n`));
       caseResults.push({ case_id: testCase.id, passed: false, iterations: 0, cut: null, checks: [], run, answer: `ERROR: ${message}` });
     }
   }

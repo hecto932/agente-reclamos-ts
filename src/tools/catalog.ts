@@ -152,22 +152,30 @@ const proposeCompensation: ToolDefinition = {
   takesOrderNumber: false,
   run(session, args) {
     const amount = args.monto as number;
+    const kind = args.tipo as CompensationKind;
     const currency = session.customer.moneda;
-    // Decisión del prototipo (nota 3): el monto no puede superar el pedido más alto consultado.
-    const maxAmount = session.highestLookedUpOrderTotal();
-    if (amount <= 0 || amount > maxAmount) {
-      return {
-        result: {
-          error: 'monto_fuera_de_rango',
-          detalle: maxAmount
-            ? `El monto debe ser mayor que 0 y no superar ${maxAmount} ${currency}.`
-            : 'Consulta primero el pedido afectado con consultar_pedido.',
-        },
-        validation: 'monto_fuera_de_rango',
-      };
+
+    // Arquitectura 5.3: una propuesta idéntica (mismo tipo y monto) no crea otra, aunque cambie el motivo.
+    const duplicate = session.pendingProposals.find((proposal) => proposal.kind === kind && proposal.amount === amount);
+    if (duplicate) {
+      return { result: { id_propuesta: duplicate.proposal_id, estado: duplicate.status, aviso: 'propuesta_ya_existente' }, validation: 'ok' };
     }
 
-    const kind = args.tipo as CompensationKind;
+    // Decisión del prototipo (nota 3): el monto no puede superar el pedido más alto consultado.
+    // El tope es ACUMULADO: varias propuestas no pueden sumar más que ese pedido.
+    const maxAmount = session.highestLookedUpOrderTotal();
+    const alreadyProposed = session.pendingCompensationTotal();
+    const remaining = Math.max(0, maxAmount - alreadyProposed);
+    if (amount <= 0 || amount > remaining) {
+      let detail = 'Consulta primero el pedido afectado con consultar_pedido.';
+      if (maxAmount && alreadyProposed) {
+        detail = `Ya hay ${session.pendingProposals.length} propuesta(s) pendiente(s) por ${alreadyProposed} ${currency}: el monto debe ser mayor que 0 y no superar ${remaining} ${currency}.`;
+      } else if (maxAmount) {
+        detail = `El monto debe ser mayor que 0 y no superar ${maxAmount} ${currency}.`;
+      }
+      return { result: { error: 'monto_fuera_de_rango', detalle: detail }, validation: 'monto_fuera_de_rango' };
+    }
+
     const proposal: Proposal = {
       proposal_id: session.nextProposalId(),
       session_id: session.id,

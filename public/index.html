@@ -2,6 +2,9 @@
 <html lang="es">
 <head>
   <meta charset="utf-8" />
+  <!-- Misma CSP que el header (src/server/security.ts, META_CONTENT_SECURITY_POLICY): viaja con la página
+       aunque se sirva sin headers. Debe ir antes de cualquier recurso. -->
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>Agente de reclamos · Tienda Andina</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23b4532a%22/%3E%3Ctext x=%2216%22 y=%2221%22 font-size=%2213%22 font-family=%22sans-serif%22 font-weight=%22700%22 fill=%22white%22 text-anchor=%22middle%22%3ETA%3C/text%3E%3C/svg%3E" />
@@ -76,7 +79,9 @@
 
         <form id="key-form" class="key-form" autocomplete="off">
           <label>Tu API key
-            <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..." />
+            <!-- data-*-ignore: que ni el navegador ni los gestores de contraseñas ofrezcan guardar la key. -->
+            <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."
+              data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
           </label>
           <label class="checkbox"><input type="checkbox" id="key-risks-checkbox" /> Leí cómo se usa mi key y entiendo los riesgos</label>
           <div class="two-columns">

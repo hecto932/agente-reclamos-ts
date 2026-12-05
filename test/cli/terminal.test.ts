@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { test, type TestContext } from 'node:test';
 import type { AgentEvent, LogEntry } from '../../src/agent/events.js';
-import { colors, createModelOrExit, printEvent } from '../../src/cli/terminal.js';
+import { colors, createModelOrExit, printEvent, sanitizeForTerminal } from '../../src/cli/terminal.js';
 
 const stripAnsi = (text: string) => text.replace(/\x1b\[\d+m/g, '');
 
@@ -35,6 +35,21 @@ const entry: LogEntry = {
 test('colors envuelve el texto en códigos ANSI y los cierra', () => {
   assert.equal(colors.red('x'), '\x1b[31mx\x1b[0m');
   assert.equal(stripAnsi(colors.bold('hola')), 'hola');
+});
+
+test('sanitizeForTerminal quita secuencias de escape (C0, DEL y C1) y deja \\n, \\t y el texto', () => {
+  assert.equal(sanitizeForTerminal('a\x1b[2Jb\x9b31mc\x07d\x7fe\u0085f'), 'a[2Jb31mcdef');
+  assert.equal(sanitizeForTerminal('línea 1\n\tlínea 2 ñ €'), 'línea 1\n\tlínea 2 ñ €');
+});
+
+test('printEvent no deja pasar secuencias de escape del modelo, pero sí sus propios colores', (context) => {
+  const log = context.mock.method(console, 'log', () => {});
+  printEvent({ type: 'error', message: 'falla\x1b]0;titulo falso\x07 \x9b2J' });
+  printEvent({ type: 'tool_result', iteration: 1, entry: { ...entry, tool: 'x\x1b[2J', result_summary: '"\x9b31m"' }, result: {}, is_error: false });
+  const raw = log.mock.calls.map((call) => String(call.arguments[0])).join('\n');
+  log.mock.restore();
+  assert.ok(!raw.includes('\x1b]') && !raw.includes('\x1b[2J') && !raw.includes('\x9b') && !raw.includes('\x07'));
+  assert.ok(raw.includes('\x1b[31m'), 'los colores propios se mantienen');
 });
 
 test('printEvent muestra cada evento con sus datos clave', (context) => {

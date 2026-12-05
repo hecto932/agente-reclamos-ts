@@ -102,6 +102,11 @@ export class Session {
     return highest;
   }
 
+  /** Suma de los montos de las propuestas de compensación pendientes de esta sesión. */
+  pendingCompensationTotal(): number {
+    return this.pendingProposals.reduce((total, proposal) => total + proposal.amount, 0);
+  }
+
   isBudgetExhausted(): boolean {
     return this.tokensUsed >= this.tokenBudget;
   }

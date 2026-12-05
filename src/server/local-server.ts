@@ -25,7 +25,7 @@ function sendText(response: ServerResponse, status: number, text: string) {
   response.end(text);
 }
 
-export function startLocalServer(port = CONFIG.PORT): Server {
+export function startLocalServer(port = CONFIG.PORT, host = CONFIG.HOST): Server {
   const server = createServer(async (request, response) => {
     const url = new URL(request.url ?? '/', 'http://localhost');
     let filePath: string;
@@ -44,13 +44,14 @@ export function startLocalServer(port = CONFIG.PORT): Server {
     }
   });
 
-  server.listen(port, () => printStartupBanner((server.address() as { port: number }).port));
+  server.listen(port, host, () => printStartupBanner(host, (server.address() as { port: number }).port));
   return server;
 }
 
-function printStartupBanner(port: number) {
+function printStartupBanner(host: string, port: number) {
   console.log(`\n  Agente de reclamos · Tienda Andina`);
-  console.log(`  UI:      http://localhost:${port}`);
+  const reachableHost = host === '0.0.0.0' || host === '::' ? 'localhost' : host;
+  console.log(`  UI:      http://${reachableHost}:${port} (escucha en ${host})`);
   console.log(`  Modelo:  ${CONFIG.MODEL} · tope ${CONFIG.MAX_ITERATIONS} vueltas · presupuesto ${CONFIG.TOKEN_BUDGET} tokens`);
   console.log('  API key: cada visitante pone la suya en la UI; el navegador la manda directo a api.anthropic.com.');
   if (!existsSync(ENGINE_FILE)) console.log('  ⚠  Falta public/build/engine.js: corre npm run build:web (npm run dev lo hace solo).');

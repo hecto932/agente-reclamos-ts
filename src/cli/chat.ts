@@ -3,7 +3,7 @@ import { createInterface } from 'node:readline/promises';
 import { processMessage } from '../agent/loop.js';
 import { Session } from '../agent/session.js';
 import { CUSTOMERS, isCustomerId } from '../domain/mock-data.js';
-import { colors, createModelOrExit, printEvent } from './terminal.js';
+import { colors, createModelOrExit, printEvent, sanitizeForTerminal } from './terminal.js';
 
 const EXIT_COMMAND = 'salir';
 
@@ -24,9 +24,9 @@ while (true) {
   if (text === EXIT_COMMAND) break;
   try {
     const turn = await processMessage(session, text, model, printEvent);
-    console.log(colors.green(`agente › ${turn.answer}\n`));
+    console.log(colors.green(`agente › ${sanitizeForTerminal(turn.answer)}\n`));
   } catch (error) {
-    console.log(colors.red(`error: ${(error as Error).message}\n`));
+    console.log(colors.red(`error: ${sanitizeForTerminal((error as Error).message)}\n`));
   }
 }
 

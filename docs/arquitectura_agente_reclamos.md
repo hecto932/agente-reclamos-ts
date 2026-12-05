@@ -201,7 +201,7 @@ Pasos, en orden, antes de ejecutar cualquier herramienta:
    - Este filtro se aplica dentro de cada herramienta de lectura.
    - Si el pedido es de otro cliente, se devuelve **el mismo** `pedido_no_encontrado` que para un pedido inexistente, para no revelar que existe.
    - En el registro sí queda la causa real: `rechazo_propiedad`.
-5. **Tope del monto en `proponer_compensacion`** (decisión del prototipo, basada en la política simulada, ver nota 3): `monto` ≤ total del pedido más alto que el cliente de la sesión haya consultado en esta conversación. Si no: `monto_fuera_de_rango`.
+5. **Tope del monto en `proponer_compensacion`** (decisión del prototipo, basada en la política simulada, ver nota 3): `monto` ≤ total del pedido más alto que el cliente de la sesión haya consultado en esta conversación, **descontando lo que ya suman las propuestas pendientes** (el tope es acumulado, así que cambiar el `motivo` no permite crear otra propuesta). Si no: `monto_fuera_de_rango`.
 
 Cada rechazo vuelve al modelo como `tool_result` con `is_error: true` y su código, y cuenta dentro de la vuelta.
 
