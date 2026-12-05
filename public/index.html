@@ -37,17 +37,19 @@
 
       <details class="byok" id="key-panel">
         <summary><h2>Usar tu propia API key</h2></summary>
-        <p class="note" id="key-intro">Opcional. Si no pones una, el agente usa la key del servidor.</p>
+        <p class="note" id="key-intro">Necesaria: este sitio no tiene una API key propia. Cada visitante usa la suya y paga su propio consumo.</p>
 
         <div class="key-notice">
           <h3>Cómo se usa tu key</h3>
           <ul>
             <li>Se guarda <b>solo en esta pestaña</b> (<code>sessionStorage</code>). Se borra al cerrarla o al pulsar <b>Olvidar</b>. Nunca va a <code>localStorage</code>.</li>
-            <li>Se envía por HTTPS en el header <code>X-Anthropic-Api-Key</code> <b>solo cuando mandas un mensaje</b>.</li>
-            <li>El servidor la usa en memoria únicamente para llamar a la API de Claude durante esa petición. <b>No la guarda</b> en la base de datos, en el historial, en el registro ni en los logs, y no la devuelve al navegador.</li>
-            <li><b>Aviso:</b> tu key pasa por el servidor de este despliegue, así que quien lo opera podría técnicamente verla. Compártela solo si confías en quien te dio el enlace.</li>
+            <li>El agente corre <b>en tu navegador</b>. Tu navegador manda la key <b>directo a <code>api.anthropic.com</code></b>, solo cuando envías un mensaje.</li>
+            <li><b>Este sitio no tiene servidor que pueda recibirla:</b> es estático. Además, su política de seguridad (CSP) solo le permite conectarse a <code>api.anthropic.com</code>, así que el navegador bloquearía cualquier intento de mandarla a otro lado.</li>
+            <li><b>Compruébalo:</b> abre las herramientas de desarrollo (F12) → <b>Red</b> y envía un mensaje. La única petición con tu key es a <code>api.anthropic.com/v1/messages</code>.</li>
+            <li><b>Lo que no podemos controlar:</b> extensiones del navegador con permiso para leer páginas. Usa una key de corta duración y con límite de gasto (abajo explicamos cómo).</li>
             <li>El consumo se cobra a <b>tu</b> cuenta de Anthropic. Modelo: <b id="key-model">—</b>. Presupuesto por conversación: hasta <b id="key-budget">—</b> tokens.</li>
           </ul>
+          <p class="note" id="deployed-source"></p>
         </div>
 
         <details class="key-notice">

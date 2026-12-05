@@ -36,7 +36,7 @@ function onTurnStart(event) {
   if (flowContainer.querySelector('.empty')) flowContainer.innerHTML = '';
 
   const detected = event.detected_orders.length ? event.detected_orders.join(', ') : 'ninguno';
-  const keyOwner = event.key_source === 'user' ? 'tuya' : 'del servidor';
+  const keyOwner = event.key_source === 'user' ? 'tuya (directo a api.anthropic.com)' : 'de la terminal';
   const turn = document.createElement('div');
   turn.className = 'turn';
   turn.innerHTML = `

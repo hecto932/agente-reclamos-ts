@@ -1,5 +1,5 @@
 // Medidores y pestañas que muestran el estado de la sesión: Registro, Cola y casos, Memoria.
-import { fetchWithAuth } from './api-client.js';
+import { engine } from './agent.js';
 import { escapeHtml, formatJson, formatNumber, query, validationBadge } from './dom.js';
 import { appState } from './state.js';
 
@@ -108,8 +108,8 @@ function renderMemory(session) {
     <div class="block"><h3>Historial que recibe el modelo</h3>
       <button class="primary" id="load-history-button">Cargar historial (messages)</button><div id="history"></div></div>`;
 
-  query('#load-history-button').onclick = async () => {
-    const history = await fetchWithAuth(`/api/sessions/${session.session_id}/history`).then((response) => response.json());
+  query('#load-history-button').onclick = () => {
+    const history = engine.getHistory(session.session_id);
     query('#history').innerHTML = `<pre>${formatJson(history)}</pre>`;
   };
 }

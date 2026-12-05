@@ -1,4 +1,3 @@
-import { randomUUID } from 'node:crypto';
 import type Anthropic from '@anthropic-ai/sdk';
 import { CONFIG } from '../config.js';
 import { CUSTOMERS } from '../domain/mock-data.js';
@@ -17,7 +16,7 @@ export interface SessionOptions {
   tokenBudget?: number;
 }
 
-/** Forma serializada de una sesión (JSON puro: sin Set ni Map). Es lo que se guarda en Redis. */
+/** Forma serializada de una sesión (JSON puro: sin Set ni Map). Sirve para inspeccionarla o copiarla. */
 export interface SerializedSession {
   id: string;
   customerId: CustomerId;
@@ -82,7 +81,7 @@ export class Session {
   constructor(customerId: CustomerId, options: SessionOptions = {}) {
     const customer = CUSTOMERS[customerId];
     if (!customer) throw new Error(`Cliente desconocido: ${customerId}`);
-    this.id = options.id ?? randomUUID().slice(0, 8);
+    this.id = options.id ?? globalThis.crypto.randomUUID().slice(0, 8);
     this.customer = customer;
     this.maxIterations = options.maxIterations ?? CONFIG.MAX_ITERATIONS;
     this.tokenBudget = options.tokenBudget ?? CONFIG.TOKEN_BUDGET;
@@ -107,7 +106,7 @@ export class Session {
     return this.tokensUsed >= this.tokenBudget;
   }
 
-  /** Convierte la sesión a JSON puro para guardarla (Redis o memoria). */
+  /** Convierte la sesión a JSON puro (para inspeccionarla, copiarla o probarla). */
   serialize(): SerializedSession {
     return {
       id: this.id,

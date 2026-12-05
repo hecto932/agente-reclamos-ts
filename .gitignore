@@ -20,3 +20,6 @@ coverage/
 Thumbs.db
 .idea/
 .vscode/
+
+# Motor del agente compilado para el navegador (npm run build:web)
+public/build/

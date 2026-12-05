@@ -12,6 +12,12 @@ test('la CSP solo permite recursos propios y no permite scripts inline ni iframe
   assert.ok(!/script-src[^;]*unsafe-inline/.test(csp));
   assert.equal(SECURITY_HEADERS['X-Content-Type-Options'], 'nosniff');
   assert.equal(SECURITY_HEADERS['Referrer-Policy'], 'no-referrer');
+  assert.equal(SECURITY_HEADERS['Cross-Origin-Opener-Policy'], 'same-origin');
+});
+
+test('la página solo puede conectarse a la API de Anthropic: ni siquiera a su propio servidor', () => {
+  const connectSrc = SECURITY_HEADERS['Content-Security-Policy'].split(';').map((part) => part.trim()).find((part) => part.startsWith('connect-src'));
+  assert.equal(connectSrc, 'connect-src https://api.anthropic.com');
 });
 
 test('API_KEY_PATTERN acepta keys con formato válido y rechaza el resto', () => {

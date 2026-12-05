@@ -1,58 +1,30 @@
 // Genera el despliegue para Vercel con la Build Output API v3 (https://vercel.com/docs/build-output-api/v3).
-// - .vercel/output/static/            ← copia de public/ (UI sin build)
-// - .vercel/output/functions/api.func ← src/vercel.ts empaquetado con esbuild (una sola función para /api/*)
-// - .vercel/output/config.json        ← rutas y headers de seguridad
-// Se empaqueta con esbuild porque el proyecto usa TypeScript 7 (nativo), que no expone la API de JS
-// que usa el compilador de funciones de Vercel. Se ejecuta con tsx para importar los headers desde src/.
+// Es un sitio 100 % estático: no hay funciones ni API propia. El agente corre en el navegador
+// y la API key del visitante va directo a api.anthropic.com.
+// - .vercel/output/static/                 ← copia de public/ (UI sin build)
+// - .vercel/output/static/build/engine.js  ← src/web/engine.ts empaquetado con esbuild
+// - .vercel/output/config.json             ← headers de seguridad (CSP) en todas las rutas
 import { build } from 'esbuild';
 import { cp, mkdir, rm, writeFile } from 'node:fs/promises';
-import { fileURLToPath } from 'node:url';
 import { SECURITY_HEADERS } from '../src/server/security.js';
+import { projectRoot, webBuildOptions } from './web-build-options.js';
 
-const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 const outputDir = `${projectRoot}.vercel/output`;
-const functionDir = `${outputDir}/functions/api.func`;
-
-const writeJson = (path: string, value: unknown) => writeFile(path, JSON.stringify(value, null, 2));
+const staticDir = `${outputDir}/static`;
 
 await rm(outputDir, { recursive: true, force: true });
-await mkdir(functionDir, { recursive: true });
+await mkdir(staticDir, { recursive: true });
 
-// 1. Archivos estáticos.
-await cp(`${projectRoot}public`, `${outputDir}/static`, { recursive: true });
+// 1. Archivos estáticos (sin public/build/, que puede tener un build local viejo).
+await cp(`${projectRoot}public`, staticDir, { recursive: true, filter: (source) => !source.includes(`${projectRoot}public/build`) });
 
-// 2. Función de la API.
-await build({
-  entryPoints: [`${projectRoot}src/vercel.ts`],
-  outfile: `${functionDir}/index.mjs`,
-  bundle: true,
-  platform: 'node',
-  format: 'esm',
-  target: 'node22',
-  sourcemap: false,
-  legalComments: 'none',
-  // Algunas dependencias usan require(): en un bundle ESM hace falta crearlo.
-  banner: { js: "import { createRequire as __cr } from 'node:module'; const require = __cr(import.meta.url);" },
-  logLevel: 'info',
-});
+// 2. Motor del agente para el navegador.
+await build(webBuildOptions(`${staticDir}/build/engine.js`));
 
-await writeJson(`${functionDir}/.vc-config.json`, {
-  runtime: 'nodejs22.x',
-  handler: 'index.mjs',
-  launcherType: 'Nodejs',
-  shouldAddHelpers: false,
-  supportsResponseStreaming: true,
-  maxDuration: 300,
-});
+// 3. Headers de seguridad en todas las rutas.
+await writeFile(
+  `${outputDir}/config.json`,
+  JSON.stringify({ version: 3, routes: [{ src: '^/.*$', headers: SECURITY_HEADERS, continue: true }, { handle: 'filesystem' }] }, null, 2),
+);
 
-// 3. Rutas: primero los archivos estáticos; todo /api/* va a la función con la ruta original en ?__path.
-await writeJson(`${outputDir}/config.json`, {
-  version: 3,
-  routes: [
-    { src: '^/(?!api(?:/|$)).*$', headers: SECURITY_HEADERS, continue: true },
-    { handle: 'filesystem' },
-    { src: '^/api(/.*)?$', dest: '/api?__path=$1' },
-  ],
-});
-
-console.log('Build Output listo en .vercel/output');
+console.log('Build Output listo en .vercel/output (sitio estático, sin funciones)');

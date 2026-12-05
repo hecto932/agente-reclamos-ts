@@ -1,5 +1,5 @@
-// Arranque de la UI y conexión de los controles. JavaScript sin dependencias ni build (módulos ES nativos).
-import { getJson, postJson, readNdjsonStream, setTokenStoredListener } from './api-client.js';
+// Arranque de la UI y conexión de los controles. Módulos ES nativos; el motor del agente viene compilado (./agent.js).
+import { engine } from './agent.js';
 import { bindApiKeyPanel, getUserApiKey, renderApiKeyPanel, renderConfigChips } from './byok.js';
 import { escapeHtml, formatNumber, query } from './dom.js';
 import { appendChatMessage, handleAgentEvent } from './render-flow.js';
@@ -7,15 +7,12 @@ import { renderMockData, renderTestCaseList } from './render-reference.js';
 import { renderSessionState, resetLogView, updateMeters } from './render-session.js';
 import { appState, resetFlowState } from './state.js';
 
-async function init() {
-  appState.config = await fetch('/api/config').then((response) => response.json());
-  setTokenStoredListener(renderConfigChips);
+function init() {
+  appState.config = engine.getConfig();
+  const customers = engine.listCustomers();
+  Object.assign(appState, { customers, testCases: engine.listTestCases(), mockData: engine.getMockData() });
   renderConfigChips();
   renderApiKeyPanel();
-
-  const [customers, testCases, mockData] = await Promise.all([getJson('/api/customers'), getJson('/api/test-cases'), getJson('/api/mock-data')]);
-  Object.assign(appState, { customers, testCases, mockData });
-  renderConfigChips();
 
   query('#customer-select').innerHTML = customers
     .map((customer) => `<option value="${escapeHtml(customer.cliente_id)}">${escapeHtml(customer.nombre)} · ${escapeHtml(customer.pais)} (${escapeHtml(customer.cliente_id)})</option>`)
@@ -33,15 +30,18 @@ async function init() {
 
 // ---------- Sesión ----------
 
-async function startSession(customerId, testCase = null) {
-  const response = await postJson('/api/sessions', {
-    customer_id: customerId,
-    max_iterations: Number(query('#max-iterations-input').value),
-    token_budget: Number(query('#token-budget-input').value),
-    test_case_id: testCase?.id,
-  });
-  const session = await response.json();
-  if (!response.ok) return alert(session.detail ?? session.error);
+function startSession(customerId, testCase = null) {
+  let session;
+  try {
+    session = engine.createSession({
+      customer_id: customerId,
+      max_iterations: Number(query('#max-iterations-input').value),
+      token_budget: Number(query('#token-budget-input').value),
+      test_case_id: testCase?.id,
+    });
+  } catch (error) {
+    return alert(error.message);
+  }
 
   appState.session = session;
   appState.systemPrompt = session.system_prompt;
@@ -86,17 +86,9 @@ async function sendMessage(text) {
 
   try {
     const userApiKey = getUserApiKey();
-    const response = await postJson(
-      `/api/sessions/${appState.session.session_id}/messages`,
-      { text },
-      userApiKey ? { 'X-Anthropic-Api-Key': userApiKey } : {},
-    );
-    if (response.ok) {
-      await readNdjsonStream(response, handleAgentEvent);
-    } else {
-      const body = await response.json().catch(() => ({ error: response.statusText }));
-      handleAgentEvent({ type: 'error', message: body.detail ?? body.error });
-    }
+    if (!userApiKey) query('#key-panel').open = true;
+    // El motor llama a api.anthropic.com desde esta pestaña; la key no pasa por ningún otro servidor.
+    await engine.sendMessage(appState.session.session_id, text, userApiKey, handleAgentEvent);
   } catch (error) {
     handleAgentEvent({ type: 'error', message: error.message });
   } finally {
@@ -141,6 +133,8 @@ function bindControls() {
 }
 
 bindControls();
-init().catch((error) => {
+try {
+  init();
+} catch (error) {
   document.body.insertAdjacentHTML('afterbegin', `<div class="alert critical startup">No se pudo iniciar la UI: ${escapeHtml(error.message)}</div>`);
-});
+}

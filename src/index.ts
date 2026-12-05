@@ -1,6 +1,4 @@
-// Punto de entrada local: levanta la UI interactiva en http://localhost:3000
-import { createAnthropicModel } from './agent/model.js';
+// Punto de entrada local: sirve la UI en http://localhost:3000 (el motor ya compilado en public/build/).
 import { startLocalServer } from './server/local-server.js';
-import { createSessionStore } from './server/session-store.js';
 
-startLocalServer(createAnthropicModel, createSessionStore());
+startLocalServer();

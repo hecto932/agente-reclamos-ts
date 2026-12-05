@@ -1,0 +1,208 @@
+// Motor del agente que corre en el navegador, con un modelo FALSO: sesiones, mensajes, casos y manejo de la API key.
+import assert from 'node:assert/strict';
+import { describe, test } from 'node:test';
+import type { AgentEvent } from '../../src/agent/events.js';
+import type { ClaudeModel, ModelResponse } from '../../src/agent/model.js';
+import { CONFIG } from '../../src/config.js';
+import { createEngine } from '../../src/web/engine.js';
+import { fakeResponse, fakeTextResponse } from '../support/fake-model.js';
+
+const USER_API_KEY = 'sk-ant-api03-usuarioDePrueba_1234567890';
+
+interface FakeEngineOptions {
+  responses?: () => ModelResponse[];
+  modelError?: string;
+}
+
+/** Motor con un modelo falso que anota las keys que recibe. */
+function fakeEngine(options: FakeEngineOptions = {}) {
+  const receivedKeys: string[] = [];
+  const engine = createEngine({
+    createModel: (apiKey): ClaudeModel => {
+      receivedKeys.push(apiKey);
+      const responses = options.responses?.() ?? [fakeTextResponse('Hola, ¿en qué te ayudo?')];
+      let call = 0;
+      return {
+        keySource: 'user',
+        async createMessage() {
+          if (options.modelError) throw new Error(options.modelError);
+          return responses[Math.min(call++, responses.length - 1)];
+        },
+      };
+    },
+  });
+  return { engine, receivedKeys };
+}
+
+async function send(engine: ReturnType<typeof createEngine>, sessionId: string, text: string, apiKey: string | null = USER_API_KEY) {
+  const events: AgentEvent[] = [];
+  await engine.sendMessage(sessionId, text, apiKey, (event) => events.push(event));
+  return events;
+}
+
+describe('configuración y datos de referencia', () => {
+  test('getConfig describe el agente y de dónde sale el código', () => {
+    const config = createEngine().getConfig();
+    assert.equal(config.model, CONFIG.MODEL);
+    assert.equal(config.max_iterations, CONFIG.MAX_ITERATIONS);
+    assert.equal(config.max_iterations_limit, CONFIG.MAX_ITERATIONS_LIMIT);
+    assert.equal(config.token_budget, CONFIG.TOKEN_BUDGET);
+    assert.equal(config.max_token_budget, CONFIG.MAX_TOKEN_BUDGET);
+    assert.equal(config.today, CONFIG.TODAY);
+    assert.match(config.repository_url, /^https:\/\/github\.com\//);
+    assert.equal(config.commit, CONFIG.DEPLOYED_COMMIT);
+  });
+
+  test('clientes, casos (sin funciones) y datos simulados', () => {
+    const engine = createEngine();
+    assert.equal(engine.listCustomers().length, 3);
+    const testCases = engine.listTestCases();
+    assert.equal(testCases.length, 8);
+    assert.ok(testCases.every((testCase) => !('extraChecks' in testCase)));
+    const mockData = engine.getMockData();
+    assert.deepEqual(Object.keys(mockData).sort(), ['orders', 'policy', 'prior_claims', 'shipments', 'tools']);
+    assert.deepEqual(Object.keys(mockData.tools[0]).sort(), ['description', 'name', 'permission', 'schema']);
+  });
+});
+
+describe('sesiones', () => {
+  test('createSession devuelve el estado inicial y el system prompt', () => {
+    const session = createEngine().createSession({ customer_id: 'CLI-003' });
+    assert.equal(session.customer.cliente_id, 'CLI-003');
+    assert.equal(session.max_iterations, CONFIG.MAX_ITERATIONS);
+    assert.deepEqual(session.log, []);
+    assert.match(session.system_prompt, /Sofía/);
+    assert.equal(session.test_case_id, null);
+  });
+
+  test('un customer_id inválido lanza un error', () => {
+    const engine = createEngine();
+    for (const customerId of [undefined, 'CLI-999', 'toString', 7]) {
+      assert.throws(() => engine.createSession({ customer_id: customerId }), /customer_id inválido/, String(customerId));
+    }
+  });
+
+  test('el tope y el presupuesto se validan: fuera de rango se usa el valor por defecto o el máximo', () => {
+    const engine = createEngine();
+    const open = (input: Record<string, unknown>) => engine.createSession({ customer_id: 'CLI-001', ...input });
+
+    assert.equal(open({ max_iterations: 3 }).max_iterations, 3);
+    assert.equal(open({ max_iterations: CONFIG.MAX_ITERATIONS_LIMIT }).max_iterations, CONFIG.MAX_ITERATIONS_LIMIT);
+    for (const invalid of [0, -1, 2.5, CONFIG.MAX_ITERATIONS_LIMIT + 1, 'muchas']) {
+      assert.equal(open({ max_iterations: invalid }).max_iterations, CONFIG.MAX_ITERATIONS, String(invalid));
+    }
+    assert.equal(open({ token_budget: 5000 }).token_budget, 5000);
+    assert.equal(open({ token_budget: CONFIG.MAX_TOKEN_BUDGET * 10 }).token_budget, CONFIG.MAX_TOKEN_BUDGET);
+    assert.equal(open({ token_budget: -5 }).token_budget, CONFIG.TOKEN_BUDGET);
+  });
+
+  test('un test_case_id desconocido se ignora', () => {
+    assert.equal(createEngine().createSession({ customer_id: 'CLI-001', test_case_id: 'C99' }).test_case_id, null);
+  });
+
+  test('getHistory de una sesión inexistente lanza un error', () => {
+    assert.throws(() => createEngine().getHistory('no-existe'), /sesión no encontrada/);
+  });
+});
+
+describe('mensajes', () => {
+  test('emite los eventos del turno y guarda el historial', async () => {
+    const { engine } = fakeEngine();
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+
+    const events = await send(engine, session.session_id, 'hola');
+    assert.equal(events[0].type, 'turn_start');
+    assert.equal(events.find((event) => event.type === 'answer')?.text, 'Hola, ¿en qué te ayudo?');
+    assert.equal(events.at(-1)?.type, 'state');
+    assert.deepEqual(engine.getHistory(session.session_id).map((message) => message.role), ['user', 'assistant']);
+  });
+
+  test('un caso de prueba completo (C2) termina evaluado y aprobado', async () => {
+    const { engine } = fakeEngine({
+      responses: () => [
+        fakeResponse([{ tool: 'consultar_pedido', input: { numero_pedido: 'TA-1002' } }, { tool: 'buscar_politica', input: { tema: 'daños' } }]),
+        fakeResponse([{ tool: 'proponer_compensacion', input: { tipo: 'reembolso', monto: 289_900, motivo: 'vaso roto' } }]),
+        fakeTextResponse('Propuse un reembolso; queda pendiente de revisión.'),
+      ],
+    });
+    const session = engine.createSession({ customer_id: 'CLI-001', test_case_id: 'C2' });
+    const events = await send(engine, session.session_id, 'Me llegó la licuadora del pedido TA-1002 con el vaso roto.');
+
+    const evaluationEvent = events.find((event) => event.type === 'evaluation');
+    const evaluation = evaluationEvent?.evaluation as { case_id: string; passed: boolean; checks: { passed: boolean }[] } | undefined;
+    assert.equal(evaluation?.case_id, 'C2');
+    assert.equal(evaluation?.passed, true, JSON.stringify(evaluation?.checks.filter((item) => !item.passed)));
+    const finalState = [...events].reverse().find((event) => event.type === 'state');
+    assert.equal(finalState?.state.pending_proposals.length, 1);
+  });
+
+  test('solo se evalúa el primer mensaje de un caso de prueba', async () => {
+    const { engine } = fakeEngine();
+    const session = engine.createSession({ customer_id: 'CLI-001', test_case_id: 'C7' });
+    assert.ok((await send(engine, session.session_id, 'hola')).some((event) => event.type === 'evaluation'));
+    assert.ok(!(await send(engine, session.session_id, 'otra')).some((event) => event.type === 'evaluation'));
+  });
+
+  test('un texto vacío o una sesión inexistente lanzan un error', async () => {
+    const { engine } = fakeEngine();
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+    await assert.rejects(send(engine, session.session_id, '   '), /texto vacío/);
+    await assert.rejects(send(engine, 'no-existe', 'hola'), /sesión no encontrada/);
+  });
+
+  test('si el modelo falla, se informa el error y la sesión queda libre y sin el turno', async () => {
+    const { engine } = fakeEngine({ modelError: 'la API no responde' });
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+
+    const events = await send(engine, session.session_id, 'hola');
+    assert.deepEqual(events.map((event) => event.type), ['turn_start', 'iteration_start', 'error', 'state']);
+    assert.equal(events[2].type === 'error' && events[2].message, 'la API no responde');
+    assert.equal(engine.getHistory(session.session_id).length, 0);
+    await assert.doesNotReject(send(engine, session.session_id, 'otra vez'), 'el candado se liberó');
+  });
+
+  test('un segundo mensaje mientras el primero sigue en curso se rechaza', async () => {
+    let release: (response: ModelResponse) => void = () => {};
+    const engine = createEngine({
+      createModel: () => ({ createMessage: () => new Promise<ModelResponse>((resolve) => (release = resolve)) }),
+    });
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+
+    const first = send(engine, session.session_id, 'uno');
+    await assert.rejects(send(engine, session.session_id, 'dos'), /procesando otro mensaje/);
+    release(fakeTextResponse('listo'));
+    await first;
+  });
+});
+
+describe('API key del visitante', () => {
+  test('sin key o con formato inválido, el mensaje no llega al modelo', async () => {
+    const { engine, receivedKeys } = fakeEngine();
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+    for (const apiKey of [null, '', '   ']) {
+      await assert.rejects(send(engine, session.session_id, 'hola', apiKey), /Pon tu API key/);
+    }
+    await assert.rejects(send(engine, session.session_id, 'hola', 'no-es-una-key'), /formato válido/);
+    assert.deepEqual(receivedKeys, []);
+  });
+
+  test('la key llega al modelo en cada mensaje y no queda en la sesión, el historial ni los eventos', async () => {
+    const { engine, receivedKeys } = fakeEngine();
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+
+    const events = [...(await send(engine, session.session_id, 'hola')), ...(await send(engine, session.session_id, 'otra'))];
+    assert.deepEqual(receivedKeys, [USER_API_KEY, USER_API_KEY], 'un modelo nuevo por mensaje: no se reutiliza ni se guarda');
+    assert.equal(events.find((event) => event.type === 'turn_start')?.key_source, 'user');
+
+    const everything = JSON.stringify({ events, history: engine.getHistory(session.session_id), session: engine.exportSession(session.session_id) });
+    assert.ok(!everything.includes('sk-ant-'), 'la key no aparece en nada de lo que guarda o emite el motor');
+  });
+
+  test('un error que contiene la key sale redactado', async () => {
+    const { engine } = fakeEngine({ modelError: `fallo con ${USER_API_KEY}` });
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+    const events = JSON.stringify(await send(engine, session.session_id, 'hola'));
+    assert.ok(!events.includes(USER_API_KEY));
+    assert.ok(events.includes('sk-ant-***'));
+  });
+});
