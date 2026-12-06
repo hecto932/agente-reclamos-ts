@@ -2,33 +2,17 @@
 // Las llamadas a https://api.anthropic.com se interceptan (CDP Fetch) y responden con el guion del caso C2:
 // no se usa la API real ni se gastan tokens. Además se verifica a dónde viaja la API key.
 // Las grabaciones del bundle se reemplazan por una ficticia de C2 (test/support/replay-fixture.ts).
-// No agrega dependencias: usa el WebSocket global de Node y un Chromium ya instalado.
-// Se salta si no hay navegador. Ruta propia con CHROME_PATH; si no, se busca en la caché de Playwright.
+// No agrega dependencias: el navegador se maneja con scripts/cdp-browser.ts. Se salta si no hay Chromium.
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import type { Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
-import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { build } from 'esbuild';
-import { startLocalServer } from '../../src/server/local-server.js';
+import { findChrome, launchBrowser, sleep, waitUntil, type Browser } from '../../scripts/cdp-browser.js';
 import { webBuildOptions } from '../../scripts/web-build-options.js';
+import { startLocalServer } from '../../src/server/local-server.js';
 import { fakeResponse, fakeTextResponse } from '../support/fake-model.js';
 import { replayFixturePlugin } from '../support/replay-fixture.js';
-
-function findChrome(): string | null {
-  if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
-  const playwrightCache = join(homedir(), '.cache', 'ms-playwright');
-  if (!existsSync(playwrightCache)) return null;
-  const candidates = readdirSync(playwrightCache).flatMap((folder) => [
-    join(playwrightCache, folder, 'chrome-headless-shell-linux64', 'chrome-headless-shell'),
-    join(playwrightCache, folder, 'chrome-linux64', 'chrome'),
-    join(playwrightCache, folder, 'chrome-linux', 'chrome'),
-  ]);
-  return candidates.find((path) => existsSync(path)) ?? null;
-}
 
 const chromePath = findChrome();
 const skip = chromePath ? false : 'no se encontró Chromium (define CHROME_PATH)';
@@ -55,55 +39,15 @@ const requestUrls = new Map<string, string>();
 let holdNextAnthropicResponse = false;
 let heldAnthropicRequests = 0;
 
-// ---------- cliente CDP mínimo ----------
+// ---------- navegador y servidor ----------
 
 let server: Server;
-let chrome: ChildProcess;
-let profileDir: string;
-let socket: WebSocket;
+let browser: Browser;
 let baseUrl: string;
-const browserErrors: string[] = [];
-const pendingCommands = new Map<number, (result: { result?: { value?: unknown }; exceptionDetails?: unknown }) => void>();
-let lastCommandId = 0;
 
-const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function send(method: string, params: object = {}) {
-  return new Promise<{ result?: { value?: unknown }; exceptionDetails?: unknown }>((resolve) => {
-    const id = ++lastCommandId;
-    pendingCommands.set(id, resolve);
-    socket.send(JSON.stringify({ id, method, params }));
-  });
-}
-
-/** Evalúa una expresión en la página y devuelve su valor (JSON). */
-async function evaluate<T>(expression: string): Promise<T> {
-  const response = await send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
-  if (response.exceptionDetails) throw new Error(`Error en la página: ${JSON.stringify(response.exceptionDetails)}`);
-  return response.result?.value as T;
-}
-
-/** Espera a que la expresión sea verdadera (sin sleeps fijos). */
-async function waitFor(expression: string, description: string, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (await evaluate<boolean>(`Boolean(${expression})`)) return;
-    await sleep(50);
-  }
-  assert.fail(`Tiempo agotado esperando: ${description}`);
-}
-
-async function waitForDevToolsPort(): Promise<number> {
-  const portFile = join(profileDir, 'DevToolsActivePort');
-  for (let attempt = 0; attempt < 100; attempt++) {
-    if (existsSync(portFile)) {
-      const [port] = readFileSync(portFile, 'utf8').split('\n');
-      if (port) return Number(port);
-    }
-    await sleep(100);
-  }
-  throw new Error('Chromium no abrió el puerto de depuración');
-}
+const send = (method: string, params: object = {}) => browser.send(method, params);
+const evaluate = <T>(expression: string) => browser.evaluate<T>(expression);
+const waitFor = (expression: string, description: string, timeoutMs?: number) => browser.waitFor(expression, description, timeoutMs);
 
 before(async () => {
   if (skip) return;
@@ -115,53 +59,29 @@ before(async () => {
   console.log = originalLog;
   baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
-  profileDir = mkdtempSync(join(tmpdir(), 'ta-e2e-'));
   // --disable-web-security solo apaga CORS (la respuesta falsa de api.anthropic.com no pasa por un preflight real).
   // La CSP sigue activa, y es lo que se prueba al final.
-  const flags = ['--headless', '--no-sandbox', '--disable-web-security', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`];
-  chrome = spawn(chromePath!, [...flags, 'about:blank'], {
-    stdio: 'ignore',
-  });
-  const devToolsPort = await waitForDevToolsPort();
-  const targets = (await (await fetch(`http://127.0.0.1:${devToolsPort}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[];
-  socket = new WebSocket(targets.find((target) => target.type === 'page')!.webSocketDebuggerUrl);
-  await new Promise((resolve) => socket.addEventListener('open', resolve));
-
-  socket.addEventListener('message', (message) => {
-    const data = JSON.parse(String(message.data));
-    if (data.id) pendingCommands.get(data.id)?.(data.result ?? {});
-    if (data.method === 'Runtime.exceptionThrown') browserErrors.push(data.params.exceptionDetails.exception?.description ?? data.params.exceptionDetails.text);
-    if (data.method === 'Runtime.consoleAPICalled' && data.params.type === 'error') browserErrors.push(JSON.stringify(data.params.args));
-    if (data.method === 'Log.entryAdded' && data.params.entry.level === 'error') browserErrors.push(data.params.entry.text);
-    if (data.method === 'Network.requestWillBeSent') {
-      const { url, headers, postData } = data.params.request;
+  browser = await launchBrowser(chromePath!, ['--disable-web-security']);
+  browser.onEvent((method, params) => {
+    if (method === 'Network.requestWillBeSent') {
+      const { url, headers, postData } = params.request;
       pageRequests.push({ url, headers, postData });
-      requestUrls.set(data.params.requestId, url);
+      requestUrls.set(params.requestId, url);
     }
-    if (data.method === 'Network.loadingFailed' && data.params.canceled) {
-      const url = requestUrls.get(data.params.requestId) ?? '';
+    if (method === 'Network.loadingFailed' && params.canceled) {
+      const url = requestUrls.get(params.requestId) ?? '';
       if (url.startsWith(ANTHROPIC_ORIGIN)) cancelledAnthropicRequests.push(url);
     }
-    if (data.method === 'Fetch.requestPaused') void answerAnthropic(data.params);
+    if (method === 'Fetch.requestPaused') void answerAnthropic(params);
   });
-  await send('Runtime.enable');
-  await send('Log.enable');
-  await send('Network.enable');
   await send('Fetch.enable', { patterns: [{ urlPattern: `${ANTHROPIC_ORIGIN}/*` }] });
-  await send('Page.enable');
   await send('Page.navigate', { url: `${baseUrl}/` });
 });
 
 after(async () => {
   if (skip) return;
-  socket?.close();
-  if (chrome && chrome.exitCode === null) {
-    const exited = new Promise((resolve) => chrome.once('exit', resolve));
-    chrome.kill();
-    await exited;
-  }
+  await browser?.close();
   server?.close();
-  rmSync(profileDir, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 });
 });
 
 /** Responde en lugar de api.anthropic.com con la siguiente respuesta del guion. */
@@ -486,16 +406,6 @@ const typeAndSend = (text: string) =>
     document.querySelector('#message-input').value = ${JSON.stringify(text)};
     document.querySelector('#send-button').click();
   })()`);
-/** Espera (del lado de Node) a que una condición se cumpla. */
-async function waitUntil(condition: () => boolean, description: string, timeoutMs = 15_000) {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    if (condition()) return;
-    await sleep(25);
-  }
-  assert.fail(`Tiempo agotado esperando: ${description}`);
-}
-
 test('una API key pegada por error en el chat no se envía ni se dibuja', { skip }, async () => {
   const postsBefore = postCount();
   const historyBefore = await historyLength();
@@ -551,7 +461,7 @@ test('Olvidar la key a mitad de un mensaje corta la llamada y la key deja de est
 });
 
 test('la página no registró errores en la consola (incluida la CSP)', { skip }, () => {
-  assert.deepEqual(browserErrors, []);
+  assert.deepEqual(browser.errors, []);
 });
 
 test('la CSP bloquea mandar datos a cualquier otro sitio', { skip }, async () => {

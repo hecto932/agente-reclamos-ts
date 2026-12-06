@@ -4,7 +4,7 @@
 // localStorage, cookies ni en el DOM, así que no queda en disco ni vuelve al restaurar o duplicar la pestaña:
 // al recargar la página hay que ponerla de nuevo. Solo sale del navegador hacia api.anthropic.com, al enviar un mensaje.
 import { engine } from './agent.js';
-import { escapeHtml, formatNumber, query } from './dom.js';
+import { escapeHtml, formatNumber, query, setHtml } from './dom.js';
 import { appState } from './state.js';
 
 /** La key del visitante, o null. No se exporta: el resto de la UI la pide con getUserApiKey() justo al enviar. */
@@ -32,13 +32,14 @@ export function renderConfigChips() {
     ? `<span class="chip good">tu API key (…${escapeHtml(lastFourCharacters(userApiKey))}) → api.anthropic.com</span>`
     : '<span class="chip bad">falta tu API key</span>';
 
-  query('#config-chips').innerHTML = [
+  const chips = [
     `<span class="chip">modelo <b>${escapeHtml(config.model)}</b></span>`,
     `<span class="chip">tope <b>${config.max_iterations}</b> vueltas</span>`,
     `<span class="chip">repetición <b>×${config.repeat_threshold}</b> corta</span>`,
     `<span class="chip">hoy <b>${escapeHtml(config.today)}</b></span>`,
     keyChip,
-  ].join('');
+  ];
+  setHtml(query('#config-chips'), chips.join(''));
 }
 
 export function renderApiKeyPanel() {
@@ -61,9 +62,10 @@ export function renderApiKeyPanel() {
 /** De qué commit del repo público sale el código que corre en esta página (para poder revisarlo). */
 function renderDeployedSource(config, selector) {
   const repository = escapeHtml(config.repository_url);
-  query(selector).innerHTML = config.commit
+  const html = config.commit
     ? `Código de esta página: commit <a href="${repository}/tree/${escapeHtml(config.commit)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(config.commit.slice(0, 7))}</code></a> de <a href="${repository}" target="_blank" rel="noopener noreferrer">${repository.replace('https://', '')}</a>.`
     : `Código de esta página: <a href="${repository}" target="_blank" rel="noopener noreferrer">${repository.replace('https://', '')}</a> (versión local).`;
+  setHtml(query(selector), html);
 }
 
 function showKeyError(message) {

@@ -8,6 +8,25 @@ const HTML_ESCAPES = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'
 /** Escapa texto para insertarlo en HTML. Todo dato que venga del servidor o del modelo pasa por aquí. */
 export const escapeHtml = (value) => String(value ?? '').replace(/[&<>"']/g, (char) => HTML_ESCAPES[char]);
 
+/**
+ * ÚNICA puerta por la que entra HTML a la página. La CSP exige Trusted Types (`require-trusted-types-for 'script'`,
+ * `trusted-types ta-html`): fuera de esta política, cualquier innerHTML lanza un error en el navegador.
+ * La política no limpia nada: quien arma el HTML ya escapó cada dato con escapeHtml (test/ui y la e2e lo comprueban).
+ * En Node y en navegadores sin Trusted Types, `trustedTypes` no existe y el texto pasa tal cual.
+ */
+const htmlPolicy = globalThis.trustedTypes?.createPolicy('ta-html', { createHTML: (html) => html });
+const trustedHtml = (html) => (htmlPolicy ? htmlPolicy.createHTML(html) : html);
+
+/** Reemplaza el contenido de `element` por `html` (ya escapado). */
+export function setHtml(element, html) {
+  element.innerHTML = trustedHtml(html);
+}
+
+/** Agrega `html` (ya escapado) al final de `element`. */
+export function appendHtml(element, html) {
+  element.insertAdjacentHTML('beforeend', trustedHtml(html));
+}
+
 /** JSON con sangría, ya escapado para un <pre>. */
 export const formatJson = (value) => escapeHtml(JSON.stringify(value, null, 2));
 

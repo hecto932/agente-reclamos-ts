@@ -66,3 +66,13 @@ test('el HTML no tiene scripts ni estilos inline (los bloquea la CSP)', () => {
   assert.doesNotMatch(html, /\son\w+="/, 'manejadores inline como onclick=');
   assert.doesNotMatch(allJs, /style="/, 'atributos style= en las plantillas del JS');
 });
+
+test('el HTML entra a la página solo por setHtml/appendHtml de dom.js (la CSP exige Trusted Types)', () => {
+  for (const { file, source } of scripts) {
+    if (file === 'dom.js') continue;
+    assert.doesNotMatch(source, /\.(innerHTML|outerHTML)\s*=|insertAdjacentHTML|document\.write|\beval\(|new Function\(/, `${file} escribe HTML sin pasar por dom.js`);
+  }
+  const dom = scripts.find((script) => script.file === 'dom.js')!.source;
+  assert.match(dom, /createPolicy\('ta-html'/);
+  assert.match(html, /require-trusted-types-for 'script'; trusted-types ta-html/, 'la CSP del <meta> exige la misma política');
+});

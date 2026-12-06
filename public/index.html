@@ -4,7 +4,7 @@
   <meta charset="utf-8" />
   <!-- Misma CSP que el header (src/server/security.ts, META_CONTENT_SECURITY_POLICY): viaja con la página
        aunque se sirva sin headers. Debe ir antes de cualquier recurso. -->
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com; base-uri 'none'; form-action 'none'" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src data:; worker-src 'none'; connect-src https://api.anthropic.com; base-uri 'none'; form-action 'none'; require-trusted-types-for 'script'; trusted-types ta-html" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <meta name="color-scheme" content="light dark" />
   <title>Agente de reclamos · Tienda Andina</title>

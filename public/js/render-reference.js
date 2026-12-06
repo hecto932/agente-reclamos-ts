@@ -1,5 +1,5 @@
 // Galería de ejemplos (casos de prueba) y pestaña "Datos simulados".
-import { escapeHtml, formatNumber, permissionBadge, query } from './dom.js';
+import { escapeHtml, formatNumber, permissionBadge, query, setHtml } from './dom.js';
 import { CASE_LESSONS } from './narration.js';
 import { appState } from './state.js';
 
@@ -39,11 +39,12 @@ function caseCard(testCase, customerNames) {
 /** Galería de ejemplos: los casos agrupados por tipo, con grabación (si hay) y prueba en vivo. */
 export function renderTestCaseList() {
   const customerNames = new Map(appState.customers.map((customer) => [customer.cliente_id, customer.nombre]));
-  query('#test-case-list').innerHTML = CASE_TYPES.map(({ type, title }) => {
+  const groups = CASE_TYPES.map(({ type, title }) => {
     const cases = appState.testCases.filter((testCase) => testCase.type === type);
     if (!cases.length) return '';
     return `<section class="example-group"><h3>${title}</h3><div class="example-grid">${cases.map((testCase) => caseCard(testCase, customerNames)).join('')}</div></section>`;
-  }).join('');
+  });
+  setHtml(query('#test-case-list'), groups.join(''));
 }
 
 /** Tabla simple. Las celdas ya deben venir escapadas (algunas llevan HTML propio). */
@@ -61,7 +62,7 @@ export function renderMockData() {
   const { mockData, customers } = appState;
   const escapeAll = (values) => values.map(escapeHtml);
 
-  query('#mock-data').innerHTML = `
+  const html = `
     <div class="block"><h3>Herramientas</h3>${table(
       ['Nombre', 'Permiso', 'Parámetros', 'Cuándo usarla'],
       mockData.tools.map((tool) => [
@@ -112,4 +113,5 @@ export function renderMockData() {
       ['Tema', 'Reglas'],
       Object.entries(mockData.policy).map(([topic, rules]) => [`<span class="mono">${escapeHtml(topic)}</span>`, rules.map(escapeHtml).join('<br>')]),
     )}</div>`;
+  setHtml(query('#mock-data'), html);
 }

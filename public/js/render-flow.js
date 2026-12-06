@@ -1,6 +1,6 @@
 // Zona "Flujo del agente": el diagrama del bucle y la línea de tiempo de pasos; y las burbujas del chat.
 // Recibe PASOS ya armados por timeline.js. Qué paso se muestra y cuándo lo decide player.js.
-import { escapeHtml, formatJson, formatNumber, permissionBadge, query, validationBadge } from './dom.js';
+import { escapeHtml, formatJson, formatNumber, permissionBadge, query, setHtml, validationBadge } from './dom.js';
 import { renderMarkdown } from './markdown.js';
 
 const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}" /></svg>`;
@@ -22,7 +22,7 @@ export function appendChatMessage(role, text, extraClass = '', meta = '') {
   const bubble = document.createElement('div');
   bubble.className = `message ${role} ${extraClass}`.trim();
   const body = role === 'agent' ? `<div class="markdown">${renderMarkdown(text)}</div>` : escapeHtml(text);
-  bubble.innerHTML = `${body}${meta ? `<span class="meta">${escapeHtml(meta)}</span>` : ''}`;
+  setHtml(bubble, `${body}${meta ? `<span class="meta">${escapeHtml(meta)}</span>` : ''}`);
 
   // Si el indicador "el agente está trabajando" está visible, la burbuja va antes que él.
   const typingIndicator = messages.querySelector('.typing');
@@ -35,7 +35,7 @@ export function appendChatMessage(role, text, extraClass = '', meta = '') {
 export function resetChat({ showEmptyState = false } = {}) {
   rememberEmptyState('#chat-empty', 'chat');
   const messages = query('#messages');
-  messages.innerHTML = '';
+  messages.replaceChildren();
   if (showEmptyState && emptyStates.chat) messages.append(emptyStates.chat.cloneNode(true));
 }
 
@@ -138,7 +138,7 @@ const STEP_VIEWS = {
 export function resetFlow({ showEmptyState = false } = {}) {
   rememberEmptyState('.flow-empty', 'flow');
   const flow = query('#flow');
-  flow.innerHTML = '';
+  flow.replaceChildren();
   if (showEmptyState && emptyStates.flow) flow.append(emptyStates.flow.cloneNode(true));
   setPhase('idle');
 }
@@ -158,7 +158,7 @@ export function renderStep(step, index, { animate = false } = {}) {
     if (step.kind === 'decide') {
       const divider = document.createElement('li');
       divider.className = 'flow-step iteration';
-      divider.innerHTML = `<span class="flow-marker"></span><div class="iteration-label">Vuelta ${step.iteration} de ${step.max_iterations}</div>`;
+      setHtml(divider, `<span class="flow-marker"></span><div class="iteration-label">Vuelta ${escapeHtml(step.iteration)} de ${escapeHtml(step.max_iterations)}</div>`);
       flow.append(divider);
     }
     item = document.createElement('li');
@@ -166,7 +166,7 @@ export function renderStep(step, index, { animate = false } = {}) {
     flow.append(item);
   }
   item.className = ['flow-step', step.kind, view.classes, isNew && animate ? 'is-new' : ''].filter(Boolean).join(' ');
-  item.innerHTML = `<span class="flow-marker">${icon(view.icon)}</span><div class="${['flow-card', view.cardClasses].filter(Boolean).join(' ')}">${view.html}</div>`;
+  setHtml(item, `<span class="flow-marker">${icon(view.icon)}</span><div class="${['flow-card', view.cardClasses].filter(Boolean).join(' ')}">${view.html}</div>`);
 }
 
 /** Resalta el paso actual y lo trae a la vista. */

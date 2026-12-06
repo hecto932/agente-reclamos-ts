@@ -1,6 +1,6 @@
 // Medidores y pestañas que muestran el estado de la sesión: Registro, Cola y casos, Memoria.
 import { engine } from './agent.js';
-import { escapeHtml, formatJson, formatNumber, query, validationBadge } from './dom.js';
+import { appendHtml, escapeHtml, formatJson, formatNumber, query, setHtml, validationBadge } from './dom.js';
 import { appState } from './state.js';
 
 const BUDGET_WARNING_RATIO = 0.8;
@@ -43,7 +43,7 @@ const logRow = (entry) => `<tr>
 /** Vacía la tabla del registro (al abrir una sesión nueva). */
 export function resetLogView() {
   appState.renderedLogCount = 0;
-  query('#log').innerHTML = '<div class="empty">Todavía no hay llamadas a herramientas.</div>';
+  setHtml(query('#log'), '<div class="empty">Todavía no hay llamadas a herramientas.</div>');
 }
 
 /** Agrega solo las filas nuevas: el registro crece, nunca cambia lo ya escrito. */
@@ -52,10 +52,10 @@ function renderLog(log) {
   if (log.length === appState.renderedLogCount) return;
 
   if (appState.renderedLogCount === 0) {
-    query('#log').innerHTML = `<table>${LOG_TABLE_HEAD}<tbody id="log-rows"></tbody></table>`;
+    setHtml(query('#log'), `<table>${LOG_TABLE_HEAD}<tbody id="log-rows"></tbody></table>`);
   }
   const newRows = log.slice(appState.renderedLogCount).map(logRow).join('');
-  query('#log-rows').insertAdjacentHTML('beforeend', newRows);
+  appendHtml(query('#log-rows'), newRows);
   appState.renderedLogCount = log.length;
 }
 
@@ -76,7 +76,7 @@ const escalatedCaseCard = (escalatedCase) => `
   </div>`;
 
 function renderQueue(session) {
-  query('#queue').innerHTML = `
+  const html = `
     <div class="block">
       <h3>Cola de propuestas pendientes (${session.pending_proposals.length})</h3>
       <p class="note">No hay ninguna función para aprobar ni ejecutar: en el prototipo, nada se ejecuta.</p>
@@ -86,6 +86,7 @@ function renderQueue(session) {
       <h3>Casos escalados (${session.escalated_cases.length})</h3>
       ${session.escalated_cases.map(escalatedCaseCard).join('') || '<p class="note">Ninguno.</p>'}
     </div>`;
+  setHtml(query('#queue'), html);
 }
 
 // ---------- Memoria ----------
@@ -97,7 +98,7 @@ const chipList = (values) =>
 
 function renderMemory(session) {
   const { customer } = session;
-  query('#memory').innerHTML = `
+  const html = `
     <div class="block"><h3>Identidad (puesta por el sistema)</h3>
       <div class="card">${escapeHtml(customer.nombre)} · ${escapeHtml(customer.pais)} · <span class="mono">${escapeHtml(customer.cliente_id)}</span> · ${escapeHtml(customer.moneda)}
       <p class="note">El modelo nunca recibe ni envía el cliente_id: las herramientas lo leen de la sesión.</p></div></div>
@@ -107,11 +108,12 @@ function renderMemory(session) {
     <div class="block"><h3>System prompt</h3><pre>${escapeHtml(appState.systemPrompt)}</pre></div>
     <div class="block"><h3>Historial que recibe el modelo</h3>
       <button class="button secondary small" id="load-history-button">Cargar historial (messages)</button><div id="history"></div></div>`;
+  setHtml(query('#memory'), html);
 
   query('#load-history-button').onclick = () => {
     // En una grabación, el historial viene guardado con ella; en vivo, del motor.
     const history = appState.replay ? appState.replay.history : engine.getHistory(session.session_id);
-    query('#history').innerHTML = `<pre>${formatJson(history)}</pre>`;
+    setHtml(query('#history'), `<pre>${formatJson(history)}</pre>`);
   };
 }
 
@@ -120,8 +122,8 @@ export function resetSessionViews() {
   resetLogView();
   query('#log-count').textContent = '0';
   query('#queue-count').textContent = '0';
-  query('#queue').innerHTML = '';
-  query('#memory').innerHTML = '<p class="note">Abre una sesión o una grabación para ver su memoria.</p>';
+  query('#queue').replaceChildren();
+  setHtml(query('#memory'), '<p class="note">Abre una sesión o una grabación para ver su memoria.</p>');
 }
 
 export function renderSessionState() {

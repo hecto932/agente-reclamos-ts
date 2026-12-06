@@ -8,13 +8,20 @@ const CSP_DIRECTIVES = [
   "script-src 'self'",
   // Sin 'unsafe-inline': la UI no usa estilos inline (los medidores usan el.style, que la CSP no bloquea).
   "style-src 'self'",
-  "img-src 'self' data:",
+  // Solo data: (el favicon). La UI no carga imágenes del sitio; sin 'self', una imagen no sirve para mandar datos al hosting.
+  'img-src data:',
+  // worker-src hereda de script-src ('self'), no de default-src: hay que negarlo aparte. Sin workers ni service workers.
+  "worker-src 'none'",
   // La página solo puede hablar con la API de Anthropic. Ni siquiera con su propio servidor:
   // aunque un script quisiera mandar la API key a otro sitio, el navegador lo bloquea.
   'connect-src https://api.anthropic.com', // = ANTHROPIC_API_URL de src/web/browser-model.ts
   "base-uri 'none'",
   // Los formularios de la UI no navegan (preventDefault): ninguno puede mandar datos a ningún lado.
   "form-action 'none'",
+  // Trusted Types: el HTML solo entra a la página por la política "ta-html" (setHtml/appendHtml en public/js/dom.js).
+  // Cualquier otro innerHTML, eval o <script src> armado a mano lanza un error, venga de donde venga.
+  "require-trusted-types-for 'script'",
+  'trusted-types ta-html',
 ];
 
 const CONTENT_SECURITY_POLICY = [...CSP_DIRECTIVES, "frame-ancestors 'none'"].join('; ');

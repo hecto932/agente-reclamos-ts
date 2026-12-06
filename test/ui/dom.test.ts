@@ -8,6 +8,8 @@ interface DomModule {
   formatNumber: (value: unknown) => string;
   permissionBadge: (permission: string) => string;
   validationBadge: (validation: string) => string;
+  setHtml: (element: { innerHTML: string }, html: string) => void;
+  appendHtml: (element: { insertAdjacentHTML: (position: string, html: string) => void }, html: string) => void;
 }
 
 // Ruta no literal: TypeScript no intenta tipar el archivo JS de la UI.
@@ -39,4 +41,14 @@ test('permissionBadge traduce el permiso y conserva la clase en inglés', () => 
 test('validationBadge marca ok en verde y el resto como error', () => {
   assert.equal(dom.validationBadge('ok'), '<span class="badge ok">ok</span>');
   assert.equal(dom.validationBadge('rechazo_propiedad'), '<span class="badge error">rechazo_propiedad</span>');
+});
+
+test('setHtml y appendHtml son la única puerta del HTML: sin Trusted Types (Node) pasan el texto tal cual', () => {
+  const element = { innerHTML: 'viejo' };
+  dom.setHtml(element, '<b>nuevo</b>');
+  assert.equal(element.innerHTML, '<b>nuevo</b>');
+
+  const inserted: [string, string][] = [];
+  dom.appendHtml({ insertAdjacentHTML: (position, html) => inserted.push([position, html]) }, '<tr></tr>');
+  assert.deepEqual(inserted, [['beforeend', '<tr></tr>']]);
 });

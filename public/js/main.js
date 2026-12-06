@@ -1,7 +1,7 @@
 // Arranque de la UI y conexión de los controles. Módulos ES nativos; el motor del agente viene compilado (./agent.js).
 import { engine } from './agent.js';
 import { bindApiKeyPanel, getUserApiKey, renderApiKeyPanel, renderConfigChips } from './byok.js';
-import { escapeHtml, formatNumber, query } from './dom.js';
+import { escapeHtml, formatNumber, query, setHtml } from './dom.js';
 import { bindDrawer, closeDrawer, closeOnBackdropClick, openDrawer } from './drawer.js';
 import { bindIntro, showIntroOnce } from './intro.js';
 import { bindPlayer, exitReplay, handleLiveEvent, liveOptions, onTurnFinished, startLive, startReplay, updateControls } from './player.js';
@@ -39,9 +39,10 @@ function init() {
   renderConfigChips();
   renderApiKeyPanel();
 
-  query('#customer-select').innerHTML = customers
+  const customerOptions = customers
     .map((customer) => `<option value="${escapeHtml(customer.cliente_id)}">${escapeHtml(customer.nombre)} · ${escapeHtml(customer.pais)} (${escapeHtml(customer.cliente_id)})</option>`)
     .join('');
+  setHtml(query('#customer-select'), customerOptions);
   const { config } = appState;
   query('#max-iterations-input').value = config.max_iterations;
   query('#max-iterations-input').max = config.max_iterations_limit;
@@ -100,7 +101,7 @@ function startSession(customerId, testCase = null) {
 function showTypingIndicator() {
   const indicator = document.createElement('div');
   indicator.className = 'typing';
-  indicator.innerHTML = '<span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>el agente está trabajando';
+  setHtml(indicator, '<span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>el agente está trabajando');
   query('#messages').append(indicator);
   return indicator;
 }
@@ -229,6 +230,9 @@ try {
   init();
   showIntroOnce();
 } catch (error) {
-  document.body.insertAdjacentHTML('afterbegin', `<div class="alert critical startup">No se pudo iniciar la UI: ${escapeHtml(error.message)}</div>`);
+  const alert = document.createElement('div');
+  alert.className = 'alert critical startup';
+  alert.textContent = `No se pudo iniciar la UI: ${error.message}`;
+  document.body.prepend(alert);
 }
 

@@ -12,6 +12,10 @@ test('la CSP solo permite recursos propios y no permite scripts inline ni iframe
   assert.match(csp, /frame-ancestors 'none'/);
   assert.match(csp, /base-uri 'none'/);
   assert.match(csp, /form-action 'none'/);
+  // Sin 'self' en imágenes ni workers: no sirven para mandar datos al propio hosting (test/e2e/exfiltracion.e2e.ts).
+  assert.match(csp, /img-src data:(;|$)/);
+  assert.match(csp, /worker-src 'none'/);
+  assert.match(csp, /require-trusted-types-for 'script'; trusted-types ta-html(;|$)/);
   assert.ok(!/unsafe-inline|unsafe-eval/.test(csp));
   assert.equal(SECURITY_HEADERS['X-Content-Type-Options'], 'nosniff');
   assert.equal(SECURITY_HEADERS['Referrer-Policy'], 'no-referrer');
