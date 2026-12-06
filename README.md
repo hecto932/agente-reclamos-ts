@@ -29,11 +29,12 @@ Para la CLI (`npm run chat`, `npm run casos`), que no tiene UI, la key se lee de
 | `npm run casos` | Corre los 8 casos de prueba, evalúa las invariantes y guarda un reporte JSON en `reportes/`. Usa `ANTHROPIC_API_KEY`. |
 | `npm run casos -- --caso C7 --corridas 5` | Corre un solo caso varias veces, porque la especificación pide aprobar "en varias corridas". |
 | `npm test` | Todas las pruebas (`test/**/*.test.ts`) con un **modelo falso**: no usa la API ni gasta tokens. |
-| `npm run test:e2e` | La UI completa en Chromium headless: grabación de C2 sin key, caso C2 en vivo y paso a paso con respuestas falsas de `api.anthropic.com`, y comprobación de a dónde viaja la key. Usa `CHROME_PATH` o el Chromium de la caché de Playwright; si no encuentra ninguno, se salta. |
+| `npm run test:e2e` | En Chromium headless, con respuestas falsas de `api.anthropic.com`. **UI** (`ui.e2e.ts`): grabación sin key, caso C2 en vivo, paso a paso, key solo en memoria, Detener, Olvidar, recarga y texto hostil en cada zona. **Exfiltración** (`exfiltracion.e2e.ts`): 26 canales contra un servidor atacante real. Usa `CHROME_PATH` o el Chromium de la caché de Playwright; sin navegador, se salta. |
 | `npm run record:replays` | Corre C1–C8 contra la API real y guarda las grabaciones en `src/web/replays/` (entran al bundle: la galería las reproduce sin key). Usa `ANTHROPIC_API_KEY`; `-- --caso C2` graba uno solo. Las keys se redactan y el script se niega a escribir si queda alguna. |
 | `npm run test:coverage` | Pruebas con reporte de cobertura de `src/` y `public/js/`. Falla si baja de 95 % de líneas, 90 % de ramas o 90 % de funciones. |
 | `npm run typecheck` | Revisión de tipos con `tsc`. |
-| `npm run build:vercel` | Genera `.vercel/output` (Build Output API v3): un sitio estático con la UI, el motor y los headers de seguridad. |
+| `npm run build:vercel` | Corre typecheck y pruebas, y genera `.vercel/output` (Build Output API v3): un sitio estático con la UI, el motor y los headers de seguridad. |
+| `npm run verify:deploy -- <url>` | Comprueba un sitio desplegado contra el repositorio: headers, CSP, commit y SHA-256 de cada archivo. Ver [`docs/seguridad.md`](docs/seguridad.md). |
 
 ## Qué muestra la UI
 
@@ -93,14 +94,22 @@ src/
 scripts/
   build-web.ts · dev.ts    Compilan el motor (web-build-options.ts) y levantan el servidor local
   build-vercel.ts          Sitio estático para Vercel (Build Output API v3)
+  verify-deploy.ts         Compara un sitio desplegado con el repositorio (headers, commit, SHA-256 de cada archivo)
   record-replays.ts        Graba corridas reales de los casos para la galería
+  cdp-browser.ts           Chromium headless por CDP, sin dependencias (lo usan la e2e y la grabación)
+docs/
+  seguridad.md             Qué se garantiza, qué no y cómo comprobarlo (modelo de amenazas)
+.github/
+  workflows/ci.yml         Tipos, cobertura, build, e2e y auditoría en cada PR y push
+  dependabot.yml           Actualizaciones semanales; el SDK de Anthropic, en su propio PR
 design/tokens.json         Tokens del Design System (colores claro/oscuro, tipo, espaciado, radios, sombras)
 public/                    UI (HTML + CSS + módulos ES en js/); build/ lo genera esbuild y no se versiona
 test/                      Pruebas con modelo falso (node:test), con la misma estructura que src/
   support/                 Modelo falso, colector de eventos y grabación ficticia de C2 (para la e2e)
   domain/ agent/ tools/ evaluation/ web/ server/ cli/
   ui/                      Módulos puros de public/js y contrato de ids/clases entre HTML, CSS y JS
-  e2e/                     UI completa en Chromium headless por CDP (npm run test:e2e)
+  scripts/                 verify-deploy contra el servidor local y un build real
+  e2e/                     UI completa y matriz de exfiltración en Chromium headless (npm run test:e2e)
 ```
 
 Los identificadores del código están en inglés. Lo que ve el modelo o la persona usuaria sigue en español: nombres y argumentos de las herramientas, campos de los datos simulados, códigos de error, prompt y textos de la UI. Las variables de entorno (`MODELO`, `TOPE_VUELTAS`…) tampoco cambian.
@@ -125,16 +134,19 @@ Algunos chequeos son **heurísticos** y aparecen marcados así. Por ejemplo, par
 
 ## Por qué el agente corre en el navegador
 
-El objetivo es que **cualquiera** pruebe el agente con **su propia** API key, con la garantía de que **nadie más se queda con ella**. Si la key pasara por un servidor, aunque el código no la guardara, el visitante tendría que confiar en quien lo opera. Por eso:
+El objetivo es que **cualquiera** pruebe el agente con **su propia** API key sin tener que confiar en un servidor que la reciba. Si la key pasara por un servidor, aunque el código no la guardara, el visitante tendría que creerle a quien lo opera. Por eso:
 
 - El bucle, las herramientas y los controles corren en la pestaña del visitante (`src/web/engine.ts`), y el SDK llama directo a `https://api.anthropic.com` (`src/web/browser-model.ts`, con `dangerouslyAllowBrowser`).
-- El sitio es **estático**: no hay endpoint propio que pueda recibir la key.
-- La CSP solo permite `connect-src https://api.anthropic.com`, así que el **navegador** bloquea cualquier intento de mandar datos a otro origen, incluido el propio sitio. Lo comprueba `npm run test:e2e`.
-- La CSP va como header **y** como `<meta>` en `public/index.html`, así que la garantía sigue en pie aunque la página se sirva sin headers. Un test comprueba que las dos coincidan. Además, `default-src 'none'`, sin `unsafe-inline`, y `form-action 'none'`. Los otros headers son `Strict-Transport-Security`, `Permissions-Policy`, `Cross-Origin-Resource-Policy`, `X-Frame-Options`, `nosniff` y `no-referrer`, todos definidos en `src/server/security.ts`.
+- El sitio es **estático**: no tiene servidor propio, funciones ni base de datos.
+- La key vive **solo en memoria** (`public/js/byok.js`): no se escribe en `sessionStorage`, `localStorage` ni cookies.
+- La CSP solo permite `connect-src https://api.anthropic.com`, sin `unsafe-inline`, con `img-src data:`, `worker-src 'none'`, `form-action 'none'` y Trusted Types. Va como header **y** como `<meta>` en `public/index.html`; un test comprueba que coincidan.
+- `npm run test:e2e` levanta un servidor "atacante" e intenta sacar un dato por 26 canales: 20 quedan bloqueados (`test/e2e/exfiltracion.e2e.ts`).
+- Los enlaces que escribe el modelo se muestran **como texto con la URL completa**, sin `<a>`: una inyección de prompt no puede llevar al visitante con un clic a una página falsa que le pida la key.
 - El campo de la key les pide al navegador y a los gestores de contraseñas (1Password, LastPass, Bitwarden) que **no** ofrezcan guardarla.
-- Los enlaces que escribe el modelo se muestran **como texto con la URL completa**, sin `<a>`. Si una inyección de prompt intenta llevar al visitante a una página falsa que le pida la key, la URL queda a la vista y no basta con un clic.
-- `npm start` y `npm run dev` escuchan solo en `127.0.0.1`. Usa `HOST=0.0.0.0` si quieres abrirlo en tu red.
+- `npm start` y `npm run dev` escuchan solo en `127.0.0.1`, y el servidor local solo responde `GET` y `HEAD`. Usa `HOST=0.0.0.0` si quieres abrirlo en tu red.
 - La CLI quita los caracteres de control de lo que imprime del modelo (`sanitizeForTerminal`), para que no pueda mandar secuencias de escape a tu terminal.
+
+**Lo que esto no garantiza.** La CSP llega desde el mismo lugar que el código: quien pueda publicar en el sitio (la cuenta de Vercel, el repositorio o una dependencia comprometida) puede cambiar ambos. Y un script que ya corriera en la página tendría salidas que la CSP no cubre, como la navegación. Lo que reduce ese riesgo es que el código es abierto, que el CI frena un cambio que rompa estas pruebas y que cualquiera puede comparar lo desplegado con el repositorio. El detalle está en [`docs/seguridad.md`](docs/seguridad.md).
 
 > **Nota para la clase:** en un producto real, el bucle y los controles van en el **servidor**: ahí el cliente no puede saltárselos. Aquí corren en el navegador porque los datos son ficticios y la key es del propio visitante, así que no hay nada que proteger de él.
 
@@ -145,7 +157,11 @@ El objetivo es que **cualquiera** pruebe el agente con **su propia** API key, co
 
 Opcional: `MODELO`, `MAX_TOKENS`, `TOPE_VUELTAS`, `PRESUPUESTO_TOKENS`, `PRESUPUESTO_MAXIMO`, `UMBRAL_REPETICION` y `HOY` (*Settings → Environment Variables*). Se inyectan **al compilar**, así que hay que volver a desplegar para que tomen efecto. Solo entran al sitio las variables de esa lista blanca (`src/web/web-env.ts`): **nunca pongas `ANTHROPIC_API_KEY` en Vercel**. No se usaría, pero tampoco hace falta.
 
-`npm run build:vercel` usa la [Build Output API v3](https://vercel.com/docs/build-output-api/v3): copia `public/`, compila el motor con esbuild y aplica los headers de `src/server/security.ts` a todas las rutas. La UI muestra el commit desplegado (`VERCEL_GIT_COMMIT_SHA`) con un enlace al código, para comparar lo que corre con lo que está en GitHub.
+`npm run build:vercel` corre primero el typecheck y las pruebas (si fallan, no hay despliegue). Después usa la [Build Output API v3](https://vercel.com/docs/build-output-api/v3): copia `public/`, compila el motor con esbuild y aplica los headers de `src/server/security.ts` a todas las rutas. La UI muestra el commit desplegado (`VERCEL_GIT_COMMIT_SHA`) con un enlace al código.
+
+**Comprobar el despliegue.** `npm run verify:deploy -- https://tu-sitio.vercel.app` revisa los headers en una página que existe y en un 404, la CSP del `<meta>` y el commit desplegado. Si tu copia está en ese commit, compila el sitio y compara el SHA-256 de cada archivo con producción.
+
+**CI.** `.github/workflows/ci.yml` corre tipos, cobertura, build, e2e y auditoría de dependencias en cada PR y en cada push a `master`. Conviene proteger `master` para que exija ese chequeo.
 
 ## Usar tu propia API key
 
@@ -160,7 +176,7 @@ Al entrar, una bienvenida en 3 pasos (una vez por pestaña) explica cómo funcio
 - Si pegas la key por error en el chat, el mensaje **no se envía** ni se dibuja.
 - Tu navegador la manda **directo a `api.anthropic.com`** (header `Authorization`), solo al enviar un mensaje. Se crea un cliente nuevo por mensaje y no se guarda en la sesión, el historial, el registro ni los eventos. Si aparece en un error, se muestra redactada (`sk-ant-***`).
 - **Compruébalo:** F12 → *Red*, envía un mensaje: la única petición con tu key es a `api.anthropic.com/v1/messages`. En *Fuentes* puedes leer el código TypeScript original (sourcemap).
-- **Lo que no se puede controlar:** extensiones del navegador con permiso para leer páginas. Por eso conviene una key de corta duración y con límite de gasto.
+- **Lo que no se puede garantizar:** que el código publicado sea siempre el del repositorio (se puede comprobar con `npm run verify:deploy`), ni lo que hagan las extensiones del navegador con permiso para leer páginas. Por eso conviene una key de corta duración y con límite de gasto. Ver [`docs/seguridad.md`](docs/seguridad.md).
 
 **Cómo crear una key segura** ([Get your Claude API key](https://platform.claude.com/docs/en/get-api-key), [Developer API keys](https://platform.claude.com/docs/en/manage-claude/api-keys))
 

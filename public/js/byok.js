@@ -59,13 +59,14 @@ export function renderApiKeyPanel() {
   }
 }
 
-/** De qué commit del repo público sale el código que corre en esta página (para poder revisarlo). */
+/** De qué commit del repo público sale el código que corre en esta página (para poder revisarlo), y dónde están los límites. */
 function renderDeployedSource(config, selector) {
   const repository = escapeHtml(config.repository_url);
-  const html = config.commit
+  const limits = ` <a href="${repository}/blob/master/docs/seguridad.md" target="_blank" rel="noopener noreferrer">Qué se garantiza, qué no y cómo comprobarlo</a>.`;
+  const source = config.commit
     ? `Código de esta página: commit <a href="${repository}/tree/${escapeHtml(config.commit)}" target="_blank" rel="noopener noreferrer"><code>${escapeHtml(config.commit.slice(0, 7))}</code></a> de <a href="${repository}" target="_blank" rel="noopener noreferrer">${repository.replace('https://', '')}</a>.`
     : `Código de esta página: <a href="${repository}" target="_blank" rel="noopener noreferrer">${repository.replace('https://', '')}</a> (versión local).`;
-  setHtml(query(selector), html);
+  setHtml(query(selector), source + limits);
 }
 
 function showKeyError(message) {

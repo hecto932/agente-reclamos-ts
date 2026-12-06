@@ -268,9 +268,9 @@
             <ul>
               <li>Vive <b>solo en la memoria de esta pestaña</b>: no se escribe en <code>sessionStorage</code>, <code>localStorage</code> ni cookies. Se pierde al <b>recargar</b> o cerrar la pestaña, o al pulsar <b>Olvidar</b>; tendrás que ponerla de nuevo.</li>
               <li>El agente corre <b>en tu navegador</b>. Tu navegador manda la key <b>directo a <code>api.anthropic.com</code></b>, solo cuando envías un mensaje.</li>
-              <li><b>Este sitio no tiene servidor que pueda recibirla:</b> es estático. Su política de seguridad (CSP) solo le permite conectarse a <code>api.anthropic.com</code>.</li>
+              <li><b>Este sitio no tiene servidor propio ni base de datos:</b> son archivos estáticos. Su política de seguridad (CSP) hace que tu navegador bloquee las conexiones de datos (<code>fetch</code>, formularios, imágenes, WebSocket) a cualquier destino que no sea <code>api.anthropic.com</code>.</li>
               <li><b>Compruébalo:</b> abre las herramientas de desarrollo (F12) → <b>Red</b> y envía un mensaje. La única petición con tu key es a <code>api.anthropic.com/v1/messages</code>.</li>
-              <li><b>Lo que no podemos controlar:</b> extensiones del navegador con permiso para leer páginas. Usa una key de corta duración y con límite de gasto.</li>
+              <li><b>Lo que no podemos garantizar:</b> que confíes a ciegas en el código publicado (es abierto y puedes compararlo con el repositorio, ver abajo), ni lo que hagan las extensiones de tu navegador con permiso para leer páginas. Por eso: usa una key de <b>corta duración</b> y con <b>límite de gasto</b>.</li>
               <li>El consumo se cobra a <b>tu</b> cuenta de Anthropic. Modelo: <b id="key-model">—</b>. Presupuesto por conversación: hasta <b id="key-budget">—</b> tokens.</li>
             </ul>
             <p class="note" id="deployed-source"></p>
@@ -340,7 +340,7 @@
       <p>Para conversar en vivo usas <b>tu propia API key</b>. Este sitio no tiene una key propia: el consumo se cobra a <b>tu</b> cuenta. Así viaja:</p>
       <svg class="intro-diagram" viewBox="0 0 780 300" role="img" aria-labelledby="intro-diagram-title intro-diagram-desc">
         <title id="intro-diagram-title">A dónde viaja tu API key</title>
-        <desc id="intro-diagram-desc">El sitio estático solo entrega el código a tu navegador. Tu navegador tiene la key solo en la memoria de esta pestaña y la manda directo a api.anthropic.com, que devuelve la respuesta. Cualquier otro destino, incluido este mismo sitio, está bloqueado por la política de seguridad (CSP).</desc>
+        <desc id="intro-diagram-desc">El sitio estático solo entrega el código a tu navegador. Tu navegador tiene la key solo en la memoria de esta pestaña y la manda directo a api.anthropic.com, que devuelve la respuesta. La política de seguridad (CSP) bloquea las conexiones de datos a cualquier otro destino.</desc>
         <defs>
           <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path class="diagram-arrow-head" d="M0,0 L10,5 L0,10 z" />
@@ -369,8 +369,8 @@
 
         <rect class="diagram-node blocked" x="270" y="215" width="220" height="75" rx="14" />
         <text class="diagram-title" x="380" y="240">Cualquier otro destino</text>
-        <text class="diagram-label" x="380" y="259">incluido este mismo sitio</text>
-        <text class="diagram-label blocked" x="380" y="278">bloqueado por la CSP</text>
+        <text class="diagram-label" x="380" y="259">fetch, formularios, imágenes…</text>
+        <text class="diagram-label blocked" x="380" y="278">bloqueados por la CSP</text>
 
         <g class="diagram-flow flow-one">
           <line class="diagram-arrow" x1="180" y1="70" x2="288" y2="70" marker-end="url(#arrow-head)" />
@@ -396,8 +396,8 @@
       <ul class="intro-points">
         <li><b>Se queda en la memoria de esta pestaña</b>: no se guarda en disco. Se pierde al recargar, al cerrarla o al pulsar <b>Olvidar</b>.</li>
         <li><b>Viaja directo a Anthropic</b>, solo a <code>api.anthropic.com</code> y solo cuando envías un mensaje.</li>
-        <li><b>Este sitio no puede recibirla:</b> es estático y su CSP bloquea cualquier otro envío, incluso a sí mismo. Compruébalo en F12 → <b>Red</b>.</li>
-        <li><b>Lo que no controlamos:</b> extensiones del navegador que leen páginas. Usa una key de corta duración y con límite de gasto.</li>
+        <li><b>Este sitio no tiene servidor propio:</b> son archivos estáticos, y su CSP bloquea las conexiones de datos a otros destinos. Compruébalo en F12 → <b>Red</b>.</li>
+        <li><b>Lo que no podemos garantizar:</b> las extensiones de tu navegador, ni que confíes a ciegas en este código (es abierto y se puede comparar con el repositorio). Usa una key de corta duración y con límite de gasto.</li>
       </ul>
       <p class="note" id="intro-source"></p>
     </section>
