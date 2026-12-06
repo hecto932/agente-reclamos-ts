@@ -275,6 +275,21 @@ describe('grabaciones', () => {
     for (const replay of REPLAYS) assert.ok(!JSON.stringify(replay).includes('sk-ant-'), replay.case_id);
   });
 
+  test('cada grabación del repositorio es de un caso que existe y la UI puede reproducirla hasta la respuesta', async () => {
+    const { REPLAYS } = await import('../../src/web/replays/index.js');
+    const timelinePath: string = '../../public/js/timeline.js';
+    const { timelineFromEvents } = (await import(timelinePath)) as { timelineFromEvents: (events: AgentEvent[]) => { steps: { kind: string }[] } };
+    const caseIds = createEngine().listTestCases().map((testCase) => testCase.id);
+    for (const replay of REPLAYS) {
+      assert.ok(caseIds.includes(replay.case_id), replay.case_id);
+      const kinds = timelineFromEvents(replay.events).steps.map((step) => step.kind);
+      assert.equal(kinds[0], 'turn', replay.case_id);
+      assert.ok(kinds.includes('answer'), `${replay.case_id} no termina en una respuesta`);
+      assert.ok(!kinds.includes('error'), `${replay.case_id} grabó un error`);
+      assert.ok(replay.history.length >= 2, replay.case_id);
+    }
+  });
+
   test('sendMessage pasa beforeIteration al bucle (modo paso a paso)', async () => {
     const { engine } = fakeEngine({
       responses: () => [fakeResponse([{ tool: 'consultar_pedido', input: { numero_pedido: 'TA-1001' } }]), fakeTextResponse('Listo.')],

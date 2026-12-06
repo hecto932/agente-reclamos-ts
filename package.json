@@ -21,7 +21,7 @@
     "chat": "tsx src/cli/chat.ts",
     "casos": "tsx src/cli/run-test-cases.ts",
     "test": "node --import tsx --test \"test/**/*.test.ts\"",
-    "test:e2e": "node --import tsx --test \"test/e2e/*.e2e.ts\"",
+    "test:e2e": "node --import tsx --test --test-concurrency=1 \"test/e2e/*.e2e.ts\"",
     "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/js/**\" --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 \"test/**/*.test.ts\"",
     "typecheck": "tsc -p .",
     "build:web": "tsx scripts/build-web.ts",
