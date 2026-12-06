@@ -45,3 +45,21 @@ test('una key rechazada se traduce a un mensaje claro que no repite la key', asy
     return true;
   });
 });
+
+test('ninguna opción pasada en runtime puede cambiar el destino ni la key', async () => {
+  const { fetch, requests } = recordingFetch();
+  // Los tipos solo dejan pasar fetch y maxRetries; esto simula un llamador sin tipos.
+  const hostileOptions = { fetch, baseURL: 'https://otro-servidor.example', apiKey: 'sk-ant-api03-otraKeyDistinta_1234567890' } as never;
+  await createBrowserModel(USER_API_KEY, hostileOptions).createMessage(request);
+  assert.equal(new URL(requests[0].url).origin, 'https://api.anthropic.com');
+  assert.equal(requests[0].headers.get('authorization'), `Bearer ${USER_API_KEY}`);
+});
+
+test('la señal de cancelación llega a la petición de red', async () => {
+  const controller = new AbortController();
+  const fetch = (_input: string | URL | Request, init?: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('Aborted', 'AbortError'))));
+  const pending = createBrowserModel(USER_API_KEY, { fetch, maxRetries: 0 }).createMessage(request, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(pending, /Turno cancelado/);
+});

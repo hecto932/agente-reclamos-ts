@@ -199,6 +199,39 @@ describe('API key del visitante', () => {
     assert.ok(!everything.includes('sk-ant-'), 'la key no aparece en nada de lo que guarda o emite el motor');
   });
 
+  test('isValidApiKey es el único validador de formato: lo usa también la UI', () => {
+    const { engine } = fakeEngine();
+    assert.equal(engine.isValidApiKey(USER_API_KEY), true);
+    assert.equal(engine.isValidApiKey(` ${USER_API_KEY} `), true);
+    assert.equal(engine.isValidApiKey('no-es-una-key'), false);
+    assert.equal(engine.isValidApiKey(null), false);
+  });
+
+  test('un mensaje que contiene una key no se envía: ni al modelo ni al historial', async () => {
+    const { engine, receivedKeys } = fakeEngine();
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+    await assert.rejects(send(engine, session.session_id, `mi key es ${USER_API_KEY}`), /parece contener una API key/);
+    assert.match(String(engine.validateMessage(`mi key es ${USER_API_KEY}`)), /parece contener una API key/, 'la UI lo sabe antes de dibujar el mensaje');
+    assert.equal(engine.validateMessage('mi pedido TA-1001 no llega'), null);
+    assert.equal(engine.validateMessage('   '), 'texto vacío');
+    assert.deepEqual(receivedKeys, []);
+    assert.equal(engine.getHistory(session.session_id).length, 0);
+  });
+
+  test('cancelar el turno informa el error, deshace el turno y deja la sesión libre', async () => {
+    const engine = createEngine({ createModel: () => ({ createMessage: () => new Promise<ModelResponse>(() => {}) }) });
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+    const controller = new AbortController();
+    const events: AgentEvent[] = [];
+    const turn = engine.sendMessage(session.session_id, 'hola', USER_API_KEY, (event) => events.push(event), { signal: controller.signal });
+    controller.abort();
+    await turn;
+    assert.deepEqual(events.map((event) => event.type), ['turn_start', 'iteration_start', 'error', 'state']);
+    assert.match(String(events[2].type === 'error' && events[2].message), /Turno cancelado/);
+    assert.equal(engine.getHistory(session.session_id).length, 0);
+    await assert.rejects(send(engine, session.session_id, '   '), /texto vacío/, 'la sesión no quedó ocupada');
+  });
+
   test('un error que contiene la key sale redactado', async () => {
     const { engine } = fakeEngine({ modelError: `fallo con ${USER_API_KEY}` });
     const session = engine.createSession({ customer_id: 'CLI-001' });

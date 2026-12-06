@@ -14,6 +14,19 @@ import { bindTheme } from './theme.js';
 /** Caso que se reproduce cuando la persona pide "un ejemplo" sin elegir cuál. */
 const DEFAULT_REPLAY_CASE = 'C2';
 
+/** AbortController del mensaje en curso, o null. Lo cortan el botón Detener y Olvidar la key. */
+let turnInProgress = null;
+
+const cancelTurn = () => turnInProgress?.abort();
+
+/** Mientras se envía, el botón Enviar deja su lugar a Detener. */
+function showSending(isSending) {
+  // Al terminar, Enviar solo vuelve si hay una sesión en vivo (durante una grabación sigue apagado).
+  query('#send-button').disabled = isSending || !appState.session || Boolean(appState.replay);
+  query('#send-button').hidden = isSending;
+  query('#stop-button').hidden = !isSending;
+}
+
 function init() {
   appState.config = engine.getConfig();
   const customers = engine.listCustomers();
@@ -94,8 +107,16 @@ function showTypingIndicator() {
 
 async function sendMessage(text) {
   if (!appState.session || appState.replay || appState.isSending || !text.trim()) return;
+  // Se revisa ANTES de dibujar el mensaje: una key pegada por error no llega a verse en el chat ni sale del navegador.
+  const problem = engine.validateMessage(text);
+  if (problem) {
+    query('#message-input').value = '';
+    appendChatMessage('system', problem);
+    return;
+  }
   appState.isSending = true;
-  query('#send-button').disabled = true;
+  turnInProgress = new AbortController();
+  showSending(true);
   query('#message-input').value = '';
   appendChatMessage('customer', text);
   const typingIndicator = showTypingIndicator();
@@ -105,13 +126,14 @@ async function sendMessage(text) {
     const userApiKey = getUserApiKey();
     if (!userApiKey) openDrawer('key');
     // El motor llama a api.anthropic.com desde esta pestaña; la key no pasa por ningún otro servidor.
-    await engine.sendMessage(appState.session.session_id, text, userApiKey, handleLiveEvent, liveOptions());
+    await engine.sendMessage(appState.session.session_id, text, userApiKey, handleLiveEvent, { ...liveOptions(), signal: turnInProgress.signal });
   } catch (error) {
     handleLiveEvent({ type: 'error', message: error.message });
   } finally {
     typingIndicator.remove();
     appState.isSending = false;
-    query('#send-button').disabled = false;
+    turnInProgress = null;
+    showSending(false);
     onTurnFinished();
     if (!query('#drawer').open) query('#message-input').focus();
   }
@@ -170,6 +192,7 @@ function bindControls() {
     event.preventDefault();
     sendMessage(query('#message-input').value);
   };
+  query('#stop-button').onclick = cancelTurn;
   query('#message-input').onkeydown = (event) => {
     if (event.key === 'Enter' && !event.shiftKey) {
       event.preventDefault();
@@ -188,7 +211,7 @@ function bindControls() {
   };
 
   bindDrawer();
-  bindApiKeyPanel();
+  bindApiKeyPanel({ onForget: cancelTurn });
   bindTheme();
   bindPlayer();
   bindIntro({

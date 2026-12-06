@@ -1,5 +1,5 @@
 // Bienvenida en 3 pasos: 1) cómo funciona el agente, 2) a dónde viaja tu API key, 3) por dónde empezar.
-// Se abre solo una vez por pestaña (flag en sessionStorage, como la key) y se reabre con "¿Cómo funciona?".
+// Se abre solo una vez por pestaña (un flag en sessionStorage; la key NO se guarda ahí) y se reabre con "¿Cómo funciona?".
 import { query } from './dom.js';
 
 const INTRO_SEEN_STORAGE_KEY = 'ta.intro_seen';

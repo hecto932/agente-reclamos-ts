@@ -14,7 +14,7 @@ import { CONFIG } from '../config.js';
 import { CUSTOMERS, ORDERS, POLICY, PRIOR_CLAIMS, SHIPMENTS, isCustomerId } from '../domain/mock-data.js';
 import { evaluateCase } from '../evaluation/evaluate.js';
 import { TEST_CASES, TEST_CASES_BY_ID, toPublicTestCase } from '../evaluation/test-cases.js';
-import { API_KEY_PATTERN, redactApiKeys } from '../server/security.js';
+import { containsApiKey, isValidApiKey, redactApiKeys } from '../server/security.js';
 import { TOOLS } from '../tools/catalog.js';
 import { createBrowserModel } from './browser-model.js';
 import { REPLAYS } from './replays/index.js';
@@ -46,6 +46,17 @@ function positiveNumberUpTo(value: unknown, max: number): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? Math.min(parsed, max) : undefined;
 }
 
+/**
+ * Por qué un mensaje del cliente no se puede enviar, o null si está bien.
+ * La UI lo consulta ANTES de dibujar el mensaje; sendMessage lo vuelve a exigir.
+ */
+function messageProblem(text: string): string | null {
+  if (!text.trim()) return 'texto vacío';
+  // Una key pegada por error en el chat viajaría a la API como contenido y quedaría en el historial y en pantalla.
+  if (containsApiKey(text)) return 'Tu mensaje parece contener una API key: no se envió. Bórrala del mensaje; la key va solo en la pestaña "API key".';
+  return null;
+}
+
 const MOCK_DATA = {
   orders: Object.values(ORDERS),
   shipments: Object.values(SHIPMENTS),
@@ -65,7 +76,7 @@ function replayPassed(replay: Replay): boolean | null {
 export function createEngine(options: EngineOptions = {}) {
   const createModel = options.createModel ?? createBrowserModel;
   const replays = options.replays ?? REPLAYS;
-  /** Sesiones de esta pestaña. Al recargar la página se pierden (como la key en sessionStorage). */
+  /** Sesiones de esta pestaña. Al recargar la página se pierden (como la key, que vive solo en memoria). */
   const sessions = new Map<string, Session>();
 
   function sessionOrFail(sessionId: string): Session {
@@ -88,6 +99,12 @@ export function createEngine(options: EngineOptions = {}) {
         repository_url: CONFIG.REPOSITORY_URL,
       };
     },
+
+    /** Único validador del formato de la key: la UI lo usa para no duplicar la expresión. */
+    isValidApiKey: (value: unknown): boolean => isValidApiKey(value),
+
+    /** Por qué un mensaje no se puede enviar (vacío, o con una API key adentro), o null. */
+    validateMessage: (text: string): string | null => messageProblem(text),
 
     listCustomers: () => CUSTOMER_LIST,
     listTestCases: () => PUBLIC_TEST_CASES,
@@ -135,7 +152,7 @@ export function createEngine(options: EngineOptions = {}) {
     /**
      * Procesa un mensaje del cliente y emite los eventos del bucle.
      * La key se usa solo para crear el modelo de ESTE mensaje: no se guarda en la sesión ni en el motor.
-     * Lanza un error si el mensaje no se puede procesar (sin key, texto vacío, sesión ocupada…).
+     * Lanza un error si el mensaje no se puede procesar (sin key, texto vacío o con una key adentro, sesión ocupada…).
      */
     async sendMessage(
       sessionId: string,
@@ -146,11 +163,12 @@ export function createEngine(options: EngineOptions = {}) {
     ): Promise<void> {
       const session = sessionOrFail(sessionId);
       const trimmedText = text.trim();
-      if (!trimmedText) throw new Error('texto vacío');
+      const problem = messageProblem(trimmedText);
+      if (problem) throw new Error(problem);
 
       const trimmedKey = apiKey?.trim() ?? '';
       if (!trimmedKey) throw new Error('Pon tu API key de Anthropic (botón de la key, arriba a la derecha) para conversar.');
-      if (!API_KEY_PATTERN.test(trimmedKey)) throw new Error('La API key debe empezar con sk-ant- y tener un formato válido.');
+      if (!isValidApiKey(trimmedKey)) throw new Error('La API key debe empezar con sk-ant- y tener un formato válido.');
       // processMessage pone y quita session.busy; aquí se rechaza antes para no emitir eventos.
       if (session.busy) throw new Error('la sesión está procesando otro mensaje');
 

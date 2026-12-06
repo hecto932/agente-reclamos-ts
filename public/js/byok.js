@@ -1,16 +1,16 @@
 // Estado de la API key del visitante (BYOK): chip de la barra superior, pestaña "API key" del panel
 // y chips de configuración del motor.
-// La API key vive solo en sessionStorage (esta pestaña) y solo sale del navegador hacia api.anthropic.com,
-// al enviar un mensaje. Este sitio no tiene servidor propio que pueda recibirla:
-// la CSP (connect-src https://api.anthropic.com) bloquea cualquier otro destino.
+// La API key vive SOLO EN MEMORIA: en la variable `userApiKey` de este módulo. Nunca se escribe en sessionStorage,
+// localStorage, cookies ni en el DOM, así que no queda en disco ni vuelve al restaurar o duplicar la pestaña:
+// al recargar la página hay que ponerla de nuevo. Solo sale del navegador hacia api.anthropic.com, al enviar un mensaje.
+import { engine } from './agent.js';
 import { escapeHtml, formatNumber, query } from './dom.js';
 import { appState } from './state.js';
 
-const API_KEY_STORAGE_KEY = 'ta.anthropic_api_key';
-/** Mismo formato que valida el motor (API_KEY_PATTERN en src/server/security.ts). */
-const API_KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{13,293}$/;
+/** La key del visitante, o null. No se exporta: el resto de la UI la pide con getUserApiKey() justo al enviar. */
+let userApiKey = null;
 
-export const getUserApiKey = () => sessionStorage.getItem(API_KEY_STORAGE_KEY);
+export const getUserApiKey = () => userApiKey;
 
 const lastFourCharacters = (apiKey) => apiKey.slice(-4);
 
@@ -79,7 +79,8 @@ function refreshKeyViews() {
   renderConfigChips();
 }
 
-export function bindApiKeyPanel() {
+/** `onForget`: se llama al pulsar Olvidar, para cortar el mensaje que esté en curso con esa key. */
+export function bindApiKeyPanel({ onForget } = {}) {
   query('#api-key-input').oninput = () => {
     showKeyError('');
     renderApiKeyPanel();
@@ -90,16 +91,18 @@ export function bindApiKeyPanel() {
     event.preventDefault();
     const apiKey = query('#api-key-input').value.trim();
     if (!query('#key-risks-checkbox').checked) return;
-    if (!API_KEY_PATTERN.test(apiKey)) {
+    // El formato lo define el motor (src/server/security.ts): aquí no se repite la expresión.
+    if (!engine.isValidApiKey(apiKey)) {
       showKeyError('La API key debe empezar con sk-ant- y tener un formato válido.');
       return;
     }
-    sessionStorage.setItem(API_KEY_STORAGE_KEY, apiKey);
+    userApiKey = apiKey;
     refreshKeyViews();
   };
 
   query('#forget-key-button').onclick = () => {
-    sessionStorage.removeItem(API_KEY_STORAGE_KEY);
+    userApiKey = null;
+    onForget?.();
     refreshKeyViews();
   };
 }

@@ -20,6 +20,20 @@ test('translateApiError da mensajes claros para errores de credenciales', () => 
   assert.match(translateApiError(organizationKey).message, /limitada a un solo workspace/);
 });
 
+test('translateApiError explica los fallos de red, de límite, de saldo y la cancelación', () => {
+  const cases: [unknown, RegExp][] = [
+    [new Anthropic.APIUserAbortError(), /Turno cancelado/],
+    [new Anthropic.APIConnectionTimeoutError(), /tardó demasiado/],
+    [new Anthropic.APIConnectionError({ message: 'Connection error.' }), /No se pudo conectar con api\.anthropic\.com/],
+    [new Anthropic.RateLimitError(429, apiErrorBody('rate_limit_error', 'rate limited'), undefined, headers), /límite de uso/],
+    [new Anthropic.OverloadedError(529, apiErrorBody('overloaded_error', 'Overloaded'), undefined, headers), /saturada/],
+    [new Anthropic.InternalServerError(500, apiErrorBody('api_error', 'boom'), undefined, headers), /falló por dentro/],
+    [new Anthropic.PaymentRequiredError(402, apiErrorBody('billing_error', 'pay'), undefined, headers), /saldo/],
+    [new Anthropic.BadRequestError(400, apiErrorBody('invalid_request_error', 'Your credit balance is too low to access the API'), undefined, headers), /saldo/],
+  ];
+  for (const [error, expected] of cases) assert.match(translateApiError(error).message, expected);
+});
+
 test('translateApiError deja pasar los demás errores tal cual', () => {
   const otherBadRequest = new Anthropic.BadRequestError(400, apiErrorBody('invalid_request_error', 'max_tokens too large'), undefined, headers);
   assert.equal(translateApiError(otherBadRequest), otherBadRequest);

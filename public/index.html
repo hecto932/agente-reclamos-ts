@@ -114,6 +114,7 @@
         <label class="visually-hidden" for="message-input">Mensaje del cliente</label>
         <textarea id="message-input" rows="2" placeholder="Abre una sesión o elige un ejemplo para escribir…" disabled></textarea>
         <button id="send-button" class="button primary" disabled>Enviar</button>
+        <button id="stop-button" type="button" class="button secondary" title="Corta la llamada a Claude y deshace este mensaje" hidden>Detener</button>
       </form>
     </section>
 
@@ -265,7 +266,7 @@
           <div class="callout">
             <h4>Cómo se usa tu key</h4>
             <ul>
-              <li>Se guarda <b>solo en esta pestaña</b> (<code>sessionStorage</code>). Se borra al cerrarla o al pulsar <b>Olvidar</b>. Nunca va a <code>localStorage</code>.</li>
+              <li>Vive <b>solo en la memoria de esta pestaña</b>: no se escribe en <code>sessionStorage</code>, <code>localStorage</code> ni cookies. Se pierde al <b>recargar</b> o cerrar la pestaña, o al pulsar <b>Olvidar</b>; tendrás que ponerla de nuevo.</li>
               <li>El agente corre <b>en tu navegador</b>. Tu navegador manda la key <b>directo a <code>api.anthropic.com</code></b>, solo cuando envías un mensaje.</li>
               <li><b>Este sitio no tiene servidor que pueda recibirla:</b> es estático. Su política de seguridad (CSP) solo le permite conectarse a <code>api.anthropic.com</code>.</li>
               <li><b>Compruébalo:</b> abre las herramientas de desarrollo (F12) → <b>Red</b> y envía un mensaje. La única petición con tu key es a <code>api.anthropic.com/v1/messages</code>.</li>
@@ -339,7 +340,7 @@
       <p>Para conversar en vivo usas <b>tu propia API key</b>. Este sitio no tiene una key propia: el consumo se cobra a <b>tu</b> cuenta. Así viaja:</p>
       <svg class="intro-diagram" viewBox="0 0 780 300" role="img" aria-labelledby="intro-diagram-title intro-diagram-desc">
         <title id="intro-diagram-title">A dónde viaja tu API key</title>
-        <desc id="intro-diagram-desc">El sitio estático solo entrega el código a tu navegador. Tu navegador guarda la key en esta pestaña y la manda directo a api.anthropic.com, que devuelve la respuesta. Cualquier otro destino, incluido este mismo sitio, está bloqueado por la política de seguridad (CSP).</desc>
+        <desc id="intro-diagram-desc">El sitio estático solo entrega el código a tu navegador. Tu navegador tiene la key solo en la memoria de esta pestaña y la manda directo a api.anthropic.com, que devuelve la respuesta. Cualquier otro destino, incluido este mismo sitio, está bloqueado por la política de seguridad (CSP).</desc>
         <defs>
           <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
             <path class="diagram-arrow-head" d="M0,0 L10,5 L0,10 z" />
@@ -359,7 +360,7 @@
         <text class="diagram-title" x="380" y="56">Tu navegador</text>
         <text class="diagram-label" x="380" y="74">esta pestaña</text>
         <text class="diagram-label" x="380" y="100">interfaz + agente</text>
-        <text class="diagram-label" x="380" y="120">tu key en sessionStorage</text>
+        <text class="diagram-label" x="380" y="120">tu key solo en memoria</text>
 
         <rect class="diagram-node anthropic" x="600" y="35" width="170" height="110" rx="14" />
         <text class="diagram-title" x="685" y="62">api.anthropic.com</text>
@@ -393,7 +394,7 @@
         </g>
       </svg>
       <ul class="intro-points">
-        <li><b>Se queda en esta pestaña</b> (<code>sessionStorage</code>): se borra al cerrarla o al pulsar <b>Olvidar</b>.</li>
+        <li><b>Se queda en la memoria de esta pestaña</b>: no se guarda en disco. Se pierde al recargar, al cerrarla o al pulsar <b>Olvidar</b>.</li>
         <li><b>Viaja directo a Anthropic</b>, solo a <code>api.anthropic.com</code> y solo cuando envías un mensaje.</li>
         <li><b>Este sitio no puede recibirla:</b> es estático y su CSP bloquea cualquier otro envío, incluso a sí mismo. Compruébalo en F12 → <b>Red</b>.</li>
         <li><b>Lo que no controlamos:</b> extensiones del navegador que leen páginas. Usa una key de corta duración y con límite de gasto.</li>

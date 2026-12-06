@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { test } from 'node:test';
-import { API_KEY_PATTERN, META_CONTENT_SECURITY_POLICY, SECURITY_HEADERS, redactApiKeys } from '../../src/server/security.js';
+import { API_KEY_PATTERN, META_CONTENT_SECURITY_POLICY, SECURITY_HEADERS, containsApiKey, isValidApiKey, redactApiKeys } from '../../src/server/security.js';
 
 test('la CSP solo permite recursos propios y no permite scripts inline ni iframes', () => {
   const csp = SECURITY_HEADERS['Content-Security-Policy'];
@@ -56,4 +56,17 @@ test('redactApiKeys tapa todas las keys de un texto y deja el resto', () => {
   assert.equal(redactApiKeys('a sk-ant-abc_DEF-123 b'), 'a sk-ant-*** b');
   assert.equal(redactApiKeys('sk-ant-uno y sk-ant-dos'), 'sk-ant-*** y sk-ant-***');
   assert.equal(redactApiKeys('sin keys'), 'sin keys');
+});
+
+test('isValidApiKey acepta la key con espacios alrededor y rechaza lo que no es texto', () => {
+  assert.ok(isValidApiKey('  sk-ant-api03-usuarioDePrueba_1234567890\n'));
+  for (const value of [null, undefined, 42, '', 'sk-ant-corta', 'otra-key-1234567890123']) assert.ok(!isValidApiKey(value), String(value));
+});
+
+test('containsApiKey detecta una key dentro de un texto, pero no la sola mención del prefijo', () => {
+  assert.ok(containsApiKey('mi key es sk-ant-api03-usuarioDePrueba_1234567890, ¿sirve?'));
+  assert.ok(containsApiKey('sk-ant-api03-usuarioDePrueba_1234567890'));
+  for (const text of ['hola', 'mi key empieza con sk-ant-', 'las keys son sk-ant-api03', '']) assert.ok(!containsApiKey(text), text);
+  // Sin estado entre llamadas (una expresión con /g lo tendría).
+  assert.ok(containsApiKey('sk-ant-api03-usuarioDePrueba_1234567890') && containsApiKey('sk-ant-api03-usuarioDePrueba_1234567890'));
 });

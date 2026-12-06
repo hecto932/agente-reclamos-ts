@@ -43,10 +43,19 @@ export const SECURITY_HEADERS: Readonly<Record<string, string>> = {
   'X-Frame-Options': 'DENY',
 };
 
-/** Formato aceptado para la API key del visitante (public/js/byok.js valida lo mismo). */
+/** Formato aceptado para la API key del visitante. Única definición: la UI valida con `isValidApiKey` del motor. */
 export const API_KEY_PATTERN = /^sk-ant-[A-Za-z0-9_-]{13,293}$/;
 
+/** ¿Es un texto con formato de API key? Tolera espacios alrededor (al pegarla suele venir un salto de línea). */
+export const isValidApiKey = (value: unknown): value is string => typeof value === 'string' && API_KEY_PATTERN.test(value.trim());
+
 const ANY_API_KEY = /sk-ant-[A-Za-z0-9_-]+/g;
+
+/** Una key completa dentro de un texto más largo (mismo mínimo que API_KEY_PATTERN; sin /g: no guarda estado). */
+const API_KEY_INSIDE_TEXT = /sk-ant-[A-Za-z0-9_-]{13,}/;
+
+/** ¿El texto lleva algo con forma de API key? Mencionar solo el prefijo "sk-ant-" no cuenta. */
+export const containsApiKey = (text: string): boolean => API_KEY_INSIDE_TEXT.test(text);
 
 /** Reemplaza cualquier API key de Anthropic que aparezca en un texto. */
 export function redactApiKeys(text: string): string {

@@ -6,7 +6,7 @@ import { escalateBySystem, executeTool } from '../tools/executor.js';
 import { CLAUDE_TOOL_DEFINITIONS } from '../tools/catalog.js';
 import { markOrdersAsSeen } from '../tools/guards.js';
 import type { CutReason, EmitEvent, RequestedTool } from './events.js';
-import type { ClaudeModel, ModelResponse } from './model.js';
+import { TURN_CANCELLED_MESSAGE, type ClaudeModel, type ModelResponse } from './model.js';
 import type { Session } from './session.js';
 import { buildSystemPrompt } from './system-prompt.js';
 
@@ -35,6 +35,22 @@ export interface ProcessOptions {
    * La UI lo usa en el modo "paso a paso": el agente no vuelve a llamar a Claude hasta que la persona avance.
    */
   beforeIteration?: (iteration: number) => Promise<void>;
+  /** Cancela el turno (botón Detener, u Olvidar la key): corta la petición en curso y deshace el turno. */
+  signal?: AbortSignal;
+}
+
+/**
+ * Espera `promise`, pero falla en cuanto se cancela el turno, aunque `promise` no sepa de la señal
+ * (la pausa del modo paso a paso, o un modelo que la ignora).
+ */
+function untilCancelled<T>(promise: Promise<T>, signal: AbortSignal | undefined): Promise<T> {
+  if (!signal) return promise;
+  return new Promise<T>((resolve, reject) => {
+    const cancel = () => reject(new Error(TURN_CANCELLED_MESSAGE));
+    if (signal.aborted) return cancel();
+    signal.addEventListener('abort', cancel, { once: true });
+    promise.then(resolve, reject).finally(() => signal.removeEventListener('abort', cancel));
+  });
 }
 
 /** Procesa un mensaje del cliente hasta obtener una respuesta final o un corte del sistema. */
@@ -48,12 +64,14 @@ export async function processMessage(
   if (session.busy) throw new Error('La sesión ya está procesando un mensaje.');
   session.busy = true;
   const historyLengthBefore = session.messages.length;
+  const { signal } = options;
 
   try {
+    if (signal?.aborted) throw new Error(TURN_CANCELLED_MESSAGE);
     startTurn(session, text, model, emit);
 
     for (let iteration = 1; ; iteration++) {
-      if (iteration > 1) await options.beforeIteration?.(iteration);
+      if (iteration > 1 && options.beforeIteration) await untilCancelled(options.beforeIteration(iteration), signal);
 
       // Presupuesto por conversación: si ya se agotó, no se llama más al modelo.
       if (session.isBudgetExhausted()) {
@@ -62,7 +80,7 @@ export async function processMessage(
       }
 
       // ---- DECIDIR ----
-      const decision = await decide(session, model, iteration, emit);
+      const decision = await decide(session, model, iteration, emit, signal);
       const wantsTools = decision.stopReason === 'tool_use' && decision.requestedTools.length > 0;
       if (!wantsTools) return finishWithAnswer(session, decision.text, iteration, emit);
 
@@ -110,17 +128,19 @@ function startTurn(session: Session, text: string, model: ClaudeModel, emit: Emi
 }
 
 /** Llama al modelo, suma el consumo y separa el texto de las herramientas pedidas. */
-async function decide(session: Session, model: ClaudeModel, iteration: number, emit: EmitEvent): Promise<ModelDecision> {
+async function decide(session: Session, model: ClaudeModel, iteration: number, emit: EmitEvent, signal?: AbortSignal): Promise<ModelDecision> {
   emit({ type: 'iteration_start', iteration, max_iterations: session.maxIterations });
 
   const startedAt = performance.now();
-  const response = await model.createMessage({
+  const request = {
     model: CONFIG.MODEL,
     max_tokens: CONFIG.MAX_OUTPUT_TOKENS,
     system: buildSystemPrompt(session),
     tools: CLAUDE_TOOL_DEFINITIONS,
     messages: session.messages,
-  });
+  };
+  // Sin señal, la llamada queda igual que siempre (un solo argumento).
+  const response = await (signal ? untilCancelled(model.createMessage(request, { signal }), signal) : model.createMessage(request));
   const durationMs = Math.round(performance.now() - startedAt);
 
   trackTokenUsage(session, response.usage, emit);

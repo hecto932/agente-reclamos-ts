@@ -197,3 +197,46 @@ test('beforeIteration: el bucle espera antes de cada nueva llamada al modelo (mo
   const turn = await turnPromise;
   assert.deepEqual(turn, { answer: 'Listo.', iterations: 3, cut: null });
 });
+
+// ---------- Cancelar un turno ----------
+
+test('cancelar a mitad de la llamada al modelo deshace el turno, libera la sesión y le pasa la señal al modelo', async () => {
+  const session = new Session('CLI-001');
+  const controller = new AbortController();
+  let receivedSignal: AbortSignal | undefined;
+  const model = {
+    createMessage: (_request: unknown, options?: { signal?: AbortSignal }) => {
+      receivedSignal = options?.signal;
+      return new Promise<never>(() => {}); // nunca responde: solo la cancelación lo termina
+    },
+  };
+  const turn = processMessage(session, 'hola', model, undefined, { signal: controller.signal });
+  controller.abort();
+  await assert.rejects(turn, /Turno cancelado/);
+  assert.equal(receivedSignal, controller.signal, 'el SDK recibe la señal para cortar la petición de red');
+  assert.equal(session.messages.length, 0);
+  assert.equal(session.busy, false);
+});
+
+test('cancelar mientras el agente espera en paso a paso corta sin volver a llamar al modelo', async () => {
+  const session = new Session('CLI-001');
+  const controller = new AbortController();
+  const model = scriptedModel([lookUpOrder('TA-1001'), fakeTextResponse('listo')]);
+  const turn = processMessage(session, 'mi pedido TA-1001', model, undefined, {
+    signal: controller.signal,
+    beforeIteration: () => new Promise<void>(() => {}), // la persona nunca pulsa "Siguiente"
+  });
+  await new Promise((resolve) => setTimeout(resolve, 5));
+  controller.abort();
+  await assert.rejects(turn, /Turno cancelado/);
+  assert.equal(model.calls, 1, 'la vuelta 2 no se pidió');
+  assert.equal(session.messages.length, 0);
+});
+
+test('una señal ya cancelada no llega a llamar al modelo', async () => {
+  const session = new Session('CLI-001');
+  const model = scriptedModel([fakeTextResponse('hola')]);
+  await assert.rejects(processMessage(session, 'hola', model, undefined, { signal: AbortSignal.abort() }), /Turno cancelado/);
+  assert.equal(model.calls, 0);
+  assert.equal(session.busy, false);
+});

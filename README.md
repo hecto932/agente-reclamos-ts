@@ -155,7 +155,9 @@ Al entrar, una bienvenida en 3 pasos (una vez por pestaña) explica cómo funcio
 
 **Cómo se usa la key**
 
-- Se guarda solo en la pestaña del navegador (`sessionStorage`) y se borra al cerrarla o al pulsar *Olvidar*. Nunca va a `localStorage`.
+- Vive **solo en la memoria de la pestaña** (una variable de `public/js/byok.js`): no se escribe en `sessionStorage`, `localStorage` ni cookies, así que no queda en disco ni vuelve al restaurar o duplicar la pestaña. Se pierde al recargar, al cerrar la pestaña o al pulsar *Olvidar*.
+- **Detener** (y también *Olvidar*) corta la llamada a Claude que esté en curso y deshace ese mensaje.
+- Si pegas la key por error en el chat, el mensaje **no se envía** ni se dibuja.
 - Tu navegador la manda **directo a `api.anthropic.com`** (header `Authorization`), solo al enviar un mensaje. Se crea un cliente nuevo por mensaje y no se guarda en la sesión, el historial, el registro ni los eventos. Si aparece en un error, se muestra redactada (`sk-ant-***`).
 - **Compruébalo:** F12 → *Red*, envía un mensaje: la única petición con tu key es a `api.anthropic.com/v1/messages`. En *Fuentes* puedes leer el código TypeScript original (sourcemap).
 - **Lo que no se puede controlar:** extensiones del navegador con permiso para leer páginas. Por eso conviene una key de corta duración y con límite de gasto.

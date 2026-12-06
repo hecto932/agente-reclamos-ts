@@ -10,6 +10,9 @@ export const ANTHROPIC_API_URL = 'https://api.anthropic.com';
 /** Opciones extra del cliente (en pruebas: un fetch falso y sin reintentos). */
 export type BrowserModelOptions = Pick<ClientOptions, 'fetch' | 'maxRetries'>;
 
+/** Espera máxima por llamada (el SDK trae 10 minutos): con respuestas de ~1000 tokens, un minuto ya es un fallo. */
+const REQUEST_TIMEOUT_MS = 60_000;
+
 /**
  * Crea un modelo para UN mensaje con la key del visitante. No se guarda en ningún lado:
  * cuando termina el mensaje, el cliente y la key quedan sin referencias.
@@ -17,12 +20,12 @@ export type BrowserModelOptions = Pick<ClientOptions, 'fetch' | 'maxRetries'>;
 export function createBrowserModel(apiKey: string, options: BrowserModelOptions = {}): ClaudeModel {
   // dangerouslyAllowBrowser: el SDK lo pide porque, con la key del OPERADOR, el navegador la expondría.
   // Aquí la key es del propio visitante, que es justo el caso para el que existe esta opción.
-  // baseURL fijo: ninguna configuración puede desviar la key a otro servidor.
-  const client = new Anthropic({ apiKey, baseURL: ANTHROPIC_API_URL, dangerouslyAllowBrowser: true, ...options });
+  // Los campos fijos van AL FINAL: ninguna opción (ni una pasada sin tipos) puede cambiar la key ni desviarla a otro servidor.
+  const client = new Anthropic({ ...options, timeout: REQUEST_TIMEOUT_MS, apiKey, baseURL: ANTHROPIC_API_URL, dangerouslyAllowBrowser: true });
   return {
     keySource: 'user',
-    createMessage: (request) =>
-      client.messages.create(request).catch((error: unknown) => {
+    createMessage: (request, callOptions) =>
+      client.messages.create(request, { signal: callOptions?.signal }).catch((error: unknown) => {
         throw translateApiError(error);
       }),
   };
