@@ -1,4 +1,5 @@
 // Motor del agente que corre en el navegador, con un modelo FALSO: sesiones, mensajes, casos y manejo de la API key.
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import type { AgentEvent } from '../../src/agent/events.js';
@@ -288,6 +289,17 @@ describe('grabaciones', () => {
       assert.ok(!kinds.includes('error'), `${replay.case_id} grabó un error`);
       assert.ok(replay.history.length >= 2, replay.case_id);
     }
+  });
+
+  test('el ejemplo que abre la bienvenida es una grabación del repositorio que aprobó su evaluación', async () => {
+    const { REPLAYS } = await import('../../src/web/replays/index.js');
+    if (!REPLAYS.length) return; // sin grabaciones, la bienvenida abre la galería
+    const mainSource = readFileSync(new URL('../../public/js/main.js', import.meta.url), 'utf8');
+    const defaultCase = /const DEFAULT_REPLAY_CASE = '(C\d+)';/.exec(mainSource)?.[1];
+    assert.ok(defaultCase, 'main.js declara DEFAULT_REPLAY_CASE');
+    const summary = createEngine().listReplays().find((replay) => replay.case_id === defaultCase);
+    assert.ok(summary, `no hay grabación de ${defaultCase}`);
+    assert.equal(summary.passed, true, `la grabación de ${defaultCase} no aprobó: es lo primero que ve un visitante`);
   });
 
   test('sendMessage pasa beforeIteration al bucle (modo paso a paso)', async () => {

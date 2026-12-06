@@ -11,8 +11,8 @@ import { renderSessionState, resetLogView, updateMeters } from './render-session
 import { appState, resetFlowState } from './state.js';
 import { bindTheme } from './theme.js';
 
-/** Caso que se reproduce cuando la persona pide "un ejemplo" sin elegir cuál. */
-const DEFAULT_REPLAY_CASE = 'C2';
+/** Caso que se reproduce cuando la persona pide "un ejemplo" sin elegir cuál. Un test exige que su grabación haya aprobado. */
+const DEFAULT_REPLAY_CASE = 'C1';
 
 /** AbortController del mensaje en curso, o null. Lo cortan el botón Detener y Olvidar la key. */
 let turnInProgress = null;
