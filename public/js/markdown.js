@@ -5,6 +5,12 @@ const CODE_PLACEHOLDER = '\u0000';
 const LINK_PLACEHOLDER = '\u0001';
 
 /**
+ * Caracteres de control (menos tabulador y salto de línea). Se quitan del texto del modelo antes de todo:
+ * no se ven, y dos de ellos son los marcadores de arriba (un "\u00010\u0001" escrito por el modelo apuntaría a un enlace que no existe).
+ */
+const CONTROL_CHARACTERS = /[\u0000-\u0008\u000B-\u001F\u007F]/g;
+
+/**
  * Enlace [texto](http…) del modelo: se muestra el texto y la URL completa, SIN <a>.
  * Un enlace cliqueable es justo lo que usaría una inyección de prompt para llevar al visitante
  * a una página falsa que le pida su API key; así ve a dónde apunta y tiene que copiarlo a propósito.
@@ -37,7 +43,7 @@ const BLOCKQUOTE = /^\s*>\s?(.*)$/;
 const LIST_CONTINUATION = /^\s{2,}\S/;
 
 export function renderMarkdown(text) {
-  const lines = String(text ?? '').replace(/\r\n?/g, '\n').split('\n');
+  const lines = String(text ?? '').replace(/\r\n?/g, '\n').replace(CONTROL_CHARACTERS, '').split('\n');
   const html = [];
   let paragraphLines = [];
   let openList = null; // { tag: 'ul' | 'ol', items: [] }

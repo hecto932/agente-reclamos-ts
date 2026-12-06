@@ -418,6 +418,35 @@ test('una API key pegada por error en el chat no se envía ni se dibuja', { skip
   assert.equal(await evaluate(`document.querySelector('#send-button').hidden`), false);
 });
 
+test('texto hostil del modelo y del cliente se muestra como texto en chat, flujo, registro, cola y memoria: nada se inyecta', { skip }, async () => {
+  const HOSTILE = `<img src=x onerror="window.__xss=1"><script>window.__xss=1</script>`;
+  scriptedResponses.push(
+    fakeResponse([
+      { text: `Pensando ${HOSTILE}` },
+      { tool: '<img src=x onerror=window.__xss=1>', input: { '<b onclick="window.__xss=1">campo</b>': HOSTILE } }, // herramienta que no existe
+      { tool: 'consultar_pedido', input: { numero_pedido: HOSTILE } }, // argumento inválido
+      { tool: 'buscar_politica', input: { tema: HOSTILE } }, // tema que no existe
+      { tool: 'escalar_a_humano', input: { resumen: HOSTILE } }, // llega a la cola como "resumen del modelo"
+    ]),
+    fakeTextResponse(`${HOSTILE} [clic](javascript:alert(1)) [x](https://e.f/"onmouseover="window.__xss=1) \u00010\u0001 **fin-hostil**`),
+  );
+  await typeAndSend(`${HOSTILE} hola`);
+  await waitFor(`[...document.querySelectorAll('#messages .message.agent')].at(-1)?.textContent.includes('fin-hostil')`, 'la respuesta hostil dibujada');
+  await evaluate(`document.querySelector('#load-history-button').click()`);
+
+  const zones = ['#messages', '#flow', '#log', '#queue', '#memory', '#narration'];
+  const result = await evaluate<{ xss: unknown; injected: number; literal: Record<string, boolean> }>(`({
+    xss: window.__xss ?? null,
+    injected: document.querySelectorAll(${JSON.stringify(
+      [...zones.flatMap((zone) => ['img', 'script', 'a', 'iframe', 'b[onclick]'].map((tag) => `${zone} ${tag}`)), '[onerror]', '[onclick]', '[onmouseover]'].join(', '),
+    )}).length,
+    literal: Object.fromEntries(${JSON.stringify(zones.slice(0, 5))}.map((zone) => [zone, document.querySelector(zone).textContent.includes('<img src=x')])),
+  })`);
+  assert.equal(result.xss, null, 'ningún manejador ni script inyectado llegó a correr');
+  assert.equal(result.injected, 0, 'no se creó ningún elemento a partir del texto hostil');
+  assert.deepEqual(result.literal, { '#messages': true, '#flow': true, '#log': true, '#queue': true, '#memory': true }, 'el texto se ve tal cual en cada zona');
+});
+
 test('Detener corta la llamada a Claude en vuelo y deshace el mensaje', { skip }, async () => {
   const historyBefore = await historyLength();
   const cancelledBefore = cancelledAnthropicRequests.length;

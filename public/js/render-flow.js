@@ -57,22 +57,23 @@ export function setPhase(phase) {
 
 // ---------- Línea de tiempo ----------
 
+/** Encabezado de una tarjeta. `label` es fijo; `meta` ya viene escapado por quien lo arma (lleva etiquetas propias). */
 const header = (label, meta = '') =>
   `<div class="flow-card-header"><span class="step-label">${label}</span>${meta ? `<span class="step-meta">${meta}</span>` : ''}</div>`;
 
 function turnHtml(step) {
   const orders = step.detected_orders.length ? escapeHtml(step.detected_orders.join(', ')) : 'ninguno';
-  return header('Mensaje del cliente', `pedidos vistos: ${orders} · tope ${step.max_iterations} vueltas`) +
+  return header('Mensaje del cliente', `pedidos vistos: ${orders} · tope ${escapeHtml(step.max_iterations)} vueltas`) +
     `<p class="quote">“${escapeHtml(step.text)}”</p>`;
 }
 
 function decideHtml(step) {
   if (step.pending) {
-    return header('Decidir', `vuelta ${step.iteration} / ${step.max_iterations}`) +
+    return header('Decidir', `vuelta ${escapeHtml(step.iteration)} / ${escapeHtml(step.max_iterations)}`) +
       '<div class="thinking"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>esperando a Claude…</div>';
   }
   const { response } = step;
-  const meta = `vuelta ${step.iteration} / ${step.max_iterations} · ${response.duration_ms} ms · +${formatNumber(response.input_tokens)} in / ${formatNumber(response.output_tokens)} out`;
+  const meta = `vuelta ${escapeHtml(step.iteration)} / ${escapeHtml(step.max_iterations)} · ${escapeHtml(response.duration_ms)} ms · +${formatNumber(response.input_tokens)} in / ${formatNumber(response.output_tokens)} out`;
   const tools = response.requested_tools;
   if (!tools.length) return header('Decidir', meta) + '<p class="step-text">Claude responde al cliente, sin pedir herramientas.</p>';
   return header('Decidir', meta) +
@@ -89,8 +90,8 @@ function executeHtml(step) {
     entry.permission ? permissionBadge(entry.permission) : '',
     validationBadge(entry.validation),
     entry.from_cache ? '<span class="badge cache">caché</span>' : '',
-    entry.repeat_count > 1 ? `<span class="badge cache">repetida ×${entry.repeat_count}</span>` : '',
-    `${entry.duration_ms} ms`,
+    entry.repeat_count > 1 ? `<span class="badge cache">repetida ×${escapeHtml(entry.repeat_count)}</span>` : '',
+    `${escapeHtml(entry.duration_ms)} ms`,
   ].filter(Boolean).join(' ');
   return header('Ejecutar', meta) +
     `<pre>${formatJson(entry.args)}</pre>` +
@@ -99,7 +100,7 @@ function executeHtml(step) {
 
 function cutHtml(step) {
   const skipped = step.skipped_tools.length ? ` No se ejecutó: ${escapeHtml(step.skipped_tools.join(', '))}.` : '';
-  return header('Corte del sistema', `vuelta ${step.iteration}`) +
+  return header('Corte del sistema', `vuelta ${escapeHtml(step.iteration)}`) +
     `<p class="step-text">El sistema cortó el bucle por <b>${escapeHtml(step.reason)}</b>.${skipped} Escalado como <b>${escapeHtml(step.case_id)}</b> con un resumen escrito por el sistema.</p>`;
 }
 
@@ -107,7 +108,7 @@ function answerHtml(step) {
   // Vista previa en texto plano: sin las marcas de markdown (la respuesta completa está en el chat).
   const plain = step.text.replace(/\*\*|__|[`#>]/g, '').replace(/\s+/g, ' ').trim();
   const preview = plain.length > 180 ? `${plain.slice(0, 180)}…` : plain;
-  return header('Respuesta al cliente', `tras ${step.iterations} vuelta(s)${step.cut ? ` · corte: ${escapeHtml(step.cut)}` : ''}`) +
+  return header('Respuesta al cliente', `tras ${escapeHtml(step.iterations)} vuelta(s)${step.cut ? ` · corte: ${escapeHtml(step.cut)}` : ''}`) +
     `<p class="step-text">${escapeHtml(preview)}</p>`;
 }
 

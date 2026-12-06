@@ -33,11 +33,11 @@ const LOG_TABLE_HEAD =
   '<thead><tr><th>#</th><th>V</th><th>Herramienta</th><th>Origen</th><th>Argumentos</th><th>Validación</th><th>Caché</th><th>Rep</th><th>Resultado</th><th>ms</th><th>Tokens</th></tr></thead>';
 
 const logRow = (entry) => `<tr>
-  <td>${entry.seq}</td><td>${entry.iteration}</td><td class="mono">${escapeHtml(entry.tool)}</td><td>${escapeHtml(entry.source)}</td>
+  <td>${escapeHtml(entry.seq)}</td><td>${escapeHtml(entry.iteration)}</td><td class="mono">${escapeHtml(entry.tool)}</td><td>${escapeHtml(entry.source)}</td>
   <td class="mono">${escapeHtml(JSON.stringify(entry.args))}</td>
   <td>${validationBadge(entry.validation)}</td>
-  <td>${entry.from_cache ? '<span class="badge cache">sí</span>' : ''}</td><td>${entry.repeat_count}</td>
-  <td class="mono">${escapeHtml(entry.result_summary)}</td><td>${entry.duration_ms}</td><td>${formatNumber(entry.tokens_total)}</td>
+  <td>${entry.from_cache ? '<span class="badge cache">sí</span>' : ''}</td><td>${escapeHtml(entry.repeat_count)}</td>
+  <td class="mono">${escapeHtml(entry.result_summary)}</td><td>${escapeHtml(entry.duration_ms)}</td><td>${formatNumber(entry.tokens_total)}</td>
 </tr>`;
 
 /** Vacía la tabla del registro (al abrir una sesión nueva). */
