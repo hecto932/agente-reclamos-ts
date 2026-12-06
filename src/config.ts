@@ -41,6 +41,8 @@ export const CONFIG = {
   MAX_TOKEN_BUDGET: positiveNumberFromEnv(env.PRESUPUESTO_MAXIMO, 200_000),
   /** Máximo tope de vueltas que se puede pedir al abrir una sesión desde la UI. */
   MAX_ITERATIONS_LIMIT: 20,
+  /** Largo máximo de un mensaje del cliente (caracteres). Un pegado enorme por error se cobraría entero en cada vuelta. */
+  MAX_MESSAGE_LENGTH: 4000,
   /** Fracción del presupuesto a partir de la cual se avisa. */
   BUDGET_WARNING_RATIO: 0.8,
   /** Commit desplegado (Vercel lo define al compilar); null en local. */

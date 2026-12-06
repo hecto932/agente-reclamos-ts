@@ -54,6 +54,9 @@ function messageProblem(text: string): string | null {
   if (!text.trim()) return 'texto vacío';
   // Una key pegada por error en el chat viajaría a la API como contenido y quedaría en el historial y en pantalla.
   if (containsApiKey(text)) return 'Tu mensaje parece contener una API key: no se envió. Bórrala del mensaje; la key va solo en la pestaña "API key".';
+  if (text.length > CONFIG.MAX_MESSAGE_LENGTH) {
+    return `El mensaje es muy largo (${text.length} caracteres; el máximo es ${CONFIG.MAX_MESSAGE_LENGTH}). Acórtalo y envíalo de nuevo.`;
+  }
   return null;
 }
 
@@ -93,6 +96,7 @@ export function createEngine(options: EngineOptions = {}) {
         max_iterations_limit: CONFIG.MAX_ITERATIONS_LIMIT,
         token_budget: CONFIG.TOKEN_BUDGET,
         max_token_budget: CONFIG.MAX_TOKEN_BUDGET,
+        max_message_length: CONFIG.MAX_MESSAGE_LENGTH,
         repeat_threshold: CONFIG.REPEAT_THRESHOLD,
         today: CONFIG.TODAY,
         commit: CONFIG.DEPLOYED_COMMIT,
@@ -103,7 +107,7 @@ export function createEngine(options: EngineOptions = {}) {
     /** Único validador del formato de la key: la UI lo usa para no duplicar la expresión. */
     isValidApiKey: (value: unknown): boolean => isValidApiKey(value),
 
-    /** Por qué un mensaje no se puede enviar (vacío, o con una API key adentro), o null. */
+    /** Por qué un mensaje no se puede enviar (vacío, con una API key adentro o demasiado largo), o null. */
     validateMessage: (text: string): string | null => messageProblem(text),
 
     listCustomers: () => CUSTOMER_LIST,

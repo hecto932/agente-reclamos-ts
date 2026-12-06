@@ -240,3 +240,76 @@ test('una señal ya cancelada no llega a llamar al modelo', async () => {
   assert.equal(model.calls, 0);
   assert.equal(session.busy, false);
 });
+
+// ---------- Respuestas raras del modelo ----------
+
+/** Respuesta con forma libre, para simular lo que la API nunca debería mandar. */
+const rawResponse = (fields: Record<string, unknown>) =>
+  ({ id: 'msg_raro', type: 'message', role: 'assistant', model: 'falso', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 5 }, ...fields }) as never;
+
+test('si la API no informa el consumo, el presupuesto se da por agotado: el control no falla abierto', async () => {
+  const session = new Session('CLI-001', { tokenBudget: 1000 });
+  const withoutUsage = rawResponse({
+    content: [{ type: 'tool_use', id: 'toolu_sin_usage', name: 'consultar_historial_cliente', input: {} }],
+    stop_reason: 'tool_use',
+    usage: {},
+  });
+  const model = scriptedModel([withoutUsage, fakeTextResponse('no debería llegar aquí')]);
+  const { events, emit } = collectEvents();
+
+  const turn = await processMessage(session, 'hola', model, emit);
+  assert.equal(turn.cut, 'presupuesto');
+  assert.equal(model.calls, 1, 'no se vuelve a llamar al modelo sin saber cuánto se gastó');
+  assert.ok(Number.isFinite(session.tokensUsed), 'el contador nunca queda en NaN');
+  assert.ok(events.some((event) => event.type === 'alert' && /no informó el consumo/.test(event.message)));
+  assertValidHistory(session);
+});
+
+test('un stop_reason desconocido o una respuesta vacía terminan en una respuesta, no en un error', async () => {
+  for (const stopReason of ['refusal', 'pause_turn', 'algo_nuevo', null]) {
+    const session = new Session('CLI-001');
+    const turn = await processMessage(session, 'hola', scriptedModel([rawResponse({ content: [], stop_reason: stopReason })]));
+    assert.equal(turn.cut, null, String(stopReason));
+    assert.match(turn.answer, /no pude generar una respuesta/, String(stopReason));
+    assertValidHistory(session);
+  }
+});
+
+test('una respuesta cortada por max_tokens a mitad de un tool_use no ejecuta la herramienta', async () => {
+  const session = new Session('CLI-001');
+  const truncated = rawResponse({
+    content: [
+      { type: 'text', text: 'Voy a revisar' },
+      { type: 'tool_use', id: 'toolu_a_medias', name: 'escalar_a_humano', input: { resumen: 'a medias' } },
+    ],
+    stop_reason: 'max_tokens',
+  });
+  const turn = await processMessage(session, 'hola', scriptedModel([truncated]));
+  assert.equal(turn.answer, 'Voy a revisar');
+  assert.equal(session.escalatedCases.length, 0);
+  assert.equal(modelEntries(session).length, 0);
+  assertValidHistory(session);
+});
+
+test('argumentos que no son un objeto y nombres de herramienta peligrosos se rechazan sin romper el turno', async () => {
+  const session = new Session('CLI-001');
+  const weird = rawResponse({
+    content: [
+      { type: 'tool_use', id: 'toolu_1', name: 'consultar_pedido', input: 'TA-1001' },
+      { type: 'tool_use', id: 'toolu_2', name: 'consultar_envio', input: null },
+      { type: 'tool_use', id: 'toolu_3', name: 'buscar_politica', input: ['daños'] },
+      { type: 'tool_use', id: 'toolu_4', name: '__proto__', input: {} },
+      { type: 'tool_use', id: 'toolu_5', name: 'constructor', input: {} },
+      { type: 'tool_use', id: 'toolu_6', name: 'toString', input: { __proto__: { cliente_id: 'CLI-002' } } },
+    ],
+    stop_reason: 'tool_use',
+  });
+  const turn = await processMessage(session, 'mi pedido TA-1001', scriptedModel([weird, fakeTextResponse('listo')]));
+  assert.equal(turn.answer, 'listo');
+  assert.deepEqual(
+    modelEntries(session).map((entry) => entry.validation),
+    ['argumentos_invalidos', 'argumentos_invalidos', 'argumentos_invalidos', 'herramienta_inexistente', 'herramienta_inexistente', 'herramienta_inexistente'],
+  );
+  assert.equal(session.lookedUpOrderTotals.size, 0, 'ninguna llamada inválida consultó datos');
+  assertValidHistory(session);
+});

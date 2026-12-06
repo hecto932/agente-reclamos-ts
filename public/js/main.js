@@ -48,6 +48,7 @@ function init() {
   query('#max-iterations-input').max = config.max_iterations_limit;
   query('#token-budget-input').value = config.token_budget;
   query('#token-budget-input').max = config.max_token_budget;
+  query('#message-input').maxLength = config.max_message_length;
 
   renderTestCaseList();
   renderMockData();

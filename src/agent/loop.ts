@@ -152,8 +152,8 @@ async function decide(session: Session, model: ClaudeModel, iteration: number, e
     stop_reason: decision.stopReason,
     text: decision.text,
     requested_tools: decision.requestedTools,
-    input_tokens: response.usage.input_tokens,
-    output_tokens: response.usage.output_tokens,
+    input_tokens: Number(response.usage?.input_tokens) || 0,
+    output_tokens: Number(response.usage?.output_tokens) || 0,
     tokens_used: session.tokensUsed,
     token_budget: session.tokenBudget,
     duration_ms: durationMs,
@@ -161,8 +161,16 @@ async function decide(session: Session, model: ClaudeModel, iteration: number, e
   return decision;
 }
 
-function trackTokenUsage(session: Session, usage: ModelResponse['usage'], emit: EmitEvent): void {
-  session.tokensUsed += usage.input_tokens + usage.output_tokens;
+function trackTokenUsage(session: Session, usage: ModelResponse['usage'] | undefined, emit: EmitEvent): void {
+  const spent = Number(usage?.input_tokens) + Number(usage?.output_tokens);
+  if (Number.isFinite(spent)) {
+    session.tokensUsed += spent;
+  } else {
+    // Sin el consumo no se puede saber cuánto queda. Sumar NaN apagaría el corte por presupuesto para siempre,
+    // así que el control falla cerrado: el presupuesto se da por agotado y no se vuelve a llamar al modelo.
+    session.tokensUsed = Math.max(session.tokensUsed, session.tokenBudget);
+    emit({ type: 'alert', level: 'critical', message: 'La API no informó el consumo de esta llamada: por seguridad, el presupuesto se da por agotado.' });
+  }
   const usedRatio = session.tokensUsed / session.tokenBudget;
   if (!session.budgetWarningSent && usedRatio >= CONFIG.BUDGET_WARNING_RATIO) {
     session.budgetWarningSent = true;

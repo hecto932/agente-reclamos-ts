@@ -218,6 +218,17 @@ describe('API key del visitante', () => {
     assert.equal(engine.getHistory(session.session_id).length, 0);
   });
 
+  test('un mensaje más largo que el máximo no se envía (protege el gasto del visitante)', async () => {
+    const { engine, receivedKeys } = fakeEngine();
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+    const limit = engine.getConfig().max_message_length;
+    assert.equal(limit, CONFIG.MAX_MESSAGE_LENGTH);
+    assert.equal(engine.validateMessage('a'.repeat(limit)), null);
+    assert.match(String(engine.validateMessage('a'.repeat(limit + 1))), /muy largo/);
+    await assert.rejects(send(engine, session.session_id, 'a'.repeat(limit + 1)), /muy largo/);
+    assert.deepEqual(receivedKeys, []);
+  });
+
   test('cancelar el turno informa el error, deshace el turno y deja la sesión libre', async () => {
     const engine = createEngine({ createModel: () => ({ createMessage: () => new Promise<ModelResponse>(() => {}) }) });
     const session = engine.createSession({ customer_id: 'CLI-001' });

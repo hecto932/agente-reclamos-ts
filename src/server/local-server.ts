@@ -27,10 +27,16 @@ function sendText(response: ServerResponse, status: number, text: string) {
 
 export function startLocalServer(port = CONFIG.PORT, host = CONFIG.HOST): Server {
   const server = createServer(async (request, response) => {
-    const url = new URL(request.url ?? '/', 'http://localhost');
+    // Sitio estático: solo se leen archivos.
+    if (request.method !== 'GET' && request.method !== 'HEAD') {
+      response.writeHead(405, { 'content-type': 'text/plain; charset=utf-8', allow: 'GET, HEAD', ...SECURITY_HEADERS });
+      return response.end('método no permitido');
+    }
+    // La ruta se toma tal cual llega, sin pasarla por `new URL` (que leería "//x" como otro host y resolvería los "../").
+    const requestPath = (request.url ?? '/').split(/[?#]/)[0];
     let filePath: string;
     try {
-      filePath = normalize(join(PUBLIC_DIR, decodeURIComponent(url.pathname === '/' ? '/index.html' : url.pathname)));
+      filePath = normalize(join(PUBLIC_DIR, decodeURIComponent(requestPath === '/' ? '/index.html' : requestPath)));
     } catch {
       return sendText(response, 404, 'no encontrado'); // "%" mal formado
     }

@@ -19,14 +19,14 @@ before(async () => {
 });
 after(() => server.close());
 
-/** GET con la ruta tal cual (fetch normaliza "../" antes de enviarla). */
-function rawGet(path: string): Promise<{ status: number; body: string }> {
+/** Petición con la ruta tal cual (fetch normaliza "../" antes de enviarla). */
+function rawRequest(path: string, method = 'GET'): Promise<{ status: number; body: string; allow?: string }> {
   return new Promise((resolve, reject) => {
     const { port } = server.address() as AddressInfo;
-    httpRequest({ host: '127.0.0.1', port, path }, (response) => {
+    httpRequest({ host: '127.0.0.1', port, path, method }, (response) => {
       let body = '';
       response.on('data', (chunk) => (body += chunk));
-      response.on('end', () => resolve({ status: response.statusCode ?? 0, body }));
+      response.on('end', () => resolve({ status: response.statusCode ?? 0, body, allow: response.headers.allow }));
     })
       .on('error', reject)
       .end();
@@ -50,12 +50,25 @@ test('sirve los módulos JS y el CSS con su tipo y los headers de seguridad', as
 
 test('un archivo inexistente o un "%" mal formado responden 404', async () => {
   assert.equal((await fetch(`${baseUrl}/no-existe.js`)).status, 404);
-  assert.equal((await rawGet('/%E0%A4%A')).status, 404);
+  assert.equal((await rawRequest('/%E0%A4%A')).status, 404);
 });
 
 test('no se puede salir de public/ con "../"', async () => {
-  for (const path of ['/../package.json', '/js/../../package.json', '/%2e%2e/package.json', '/..%2fpackage.json']) {
-    const response = await rawGet(path);
+  const paths = [
+    '/../package.json',
+    '/js/../../package.json',
+    '/%2e%2e/package.json',
+    '/..%2fpackage.json',
+    '/%2e%2e%2f%2e%2e%2fpackage.json',
+    '/..%5cpackage.json',
+    '/js/..%5c..%5cpackage.json',
+    '/%252e%252e/package.json', // doble codificación
+    '//package.json',
+    '/index.html%00.js', // byte nulo
+    '/....//package.json',
+  ];
+  for (const path of paths) {
+    const response = await rawRequest(path);
     assert.ok([403, 404].includes(response.status), `${path} → ${response.status}`);
     assert.ok(!response.body.includes('"dependencies"'), path);
   }
@@ -63,4 +76,16 @@ test('no se puede salir de public/ con "../"', async () => {
 
 test('no hay API: /api/* responde 404', async () => {
   for (const path of ['/api/config', '/api/sessions']) assert.equal((await fetch(`${baseUrl}${path}`)).status, 404, path);
+});
+
+test('solo GET y HEAD: cualquier otro método responde 405 y no entrega el archivo', async () => {
+  for (const method of ['POST', 'PUT', 'DELETE', 'PATCH', 'OPTIONS']) {
+    const response = await rawRequest('/index.html', method);
+    assert.equal(response.status, 405, method);
+    assert.equal(response.allow, 'GET, HEAD');
+    assert.ok(!response.body.includes('<html'), method);
+  }
+  const head = await rawRequest('/index.html', 'HEAD');
+  assert.equal(head.status, 200);
+  assert.equal(head.body, '');
 });
