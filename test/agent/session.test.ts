@@ -77,3 +77,11 @@ test('toState expone la identidad mínima del cliente, sin ciudad', () => {
   assert.deepEqual(state.customer, { cliente_id: 'CLI-003', nombre: 'Sofía Hernández', pais: 'México', moneda: 'MXN' });
   assert.ok(!JSON.stringify(state).includes('Guadalajara'));
 });
+
+test('toState es una foto: las listas no cambian cuando la sesión sigue', () => {
+  const session = new Session('CLI-001');
+  const before = session.toState();
+  executeTool(session, 'consultar_historial_cliente', {}, 1);
+  assert.equal(before.log.length, 0);
+  assert.equal(session.toState().log.length, 1);
+});

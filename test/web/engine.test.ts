@@ -6,6 +6,7 @@ import type { ClaudeModel, ModelResponse } from '../../src/agent/model.js';
 import { CONFIG } from '../../src/config.js';
 import { createEngine } from '../../src/web/engine.js';
 import { fakeResponse, fakeTextResponse } from '../support/fake-model.js';
+import { buildFixtureReplay } from '../support/replay-fixture.js';
 
 const USER_API_KEY = 'sk-ant-api03-usuarioDePrueba_1234567890';
 
@@ -204,5 +205,43 @@ describe('API key del visitante', () => {
     const events = JSON.stringify(await send(engine, session.session_id, 'hola'));
     assert.ok(!events.includes(USER_API_KEY));
     assert.ok(events.includes('sk-ant-***'));
+  });
+});
+
+describe('grabaciones', () => {
+  test('sin grabaciones registradas, la galería no ofrece ninguna', () => {
+    const engine = createEngine({ replays: [] });
+    assert.deepEqual(engine.listReplays(), []);
+    assert.equal(engine.getReplay('C2'), null);
+  });
+
+  test('lista y entrega las grabaciones, con si aprobaron', async () => {
+    const replay = await buildFixtureReplay();
+    const withoutEvaluation = { ...replay, case_id: 'C9', events: replay.events.filter((event) => event.type !== 'evaluation') };
+    const engine = createEngine({ replays: [replay, withoutEvaluation] });
+    assert.deepEqual(engine.listReplays(), [
+      { case_id: 'C2', model: 'guion de prueba', recorded_at: '2026-12-01T12:00:00.000Z', passed: true },
+      { case_id: 'C9', model: 'guion de prueba', recorded_at: '2026-12-01T12:00:00.000Z', passed: null },
+    ]);
+    assert.equal(engine.getReplay('C2'), replay);
+  });
+
+  test('las grabaciones del repositorio no contienen nada parecido a una key', async () => {
+    const { REPLAYS } = await import('../../src/web/replays/index.js');
+    for (const replay of REPLAYS) assert.ok(!JSON.stringify(replay).includes('sk-ant-'), replay.case_id);
+  });
+
+  test('sendMessage pasa beforeIteration al bucle (modo paso a paso)', async () => {
+    const { engine } = fakeEngine({
+      responses: () => [fakeResponse([{ tool: 'consultar_pedido', input: { numero_pedido: 'TA-1001' } }]), fakeTextResponse('Listo.')],
+    });
+    const session = engine.createSession({ customer_id: 'CLI-001' });
+    const waits: number[] = [];
+    await engine.sendMessage(session.session_id, 'Mi pedido TA-1001', USER_API_KEY, () => {}, {
+      beforeIteration: async (iteration) => {
+        waits.push(iteration);
+      },
+    });
+    assert.deepEqual(waits, [2]);
   });
 });

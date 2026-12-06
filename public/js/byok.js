@@ -1,6 +1,7 @@
-// Chips de configuración y panel "Usar tu propia API key" (BYOK).
-// La API key del visitante vive solo en sessionStorage (esta pestaña) y solo sale del navegador hacia
-// api.anthropic.com, al enviar un mensaje. Este sitio no tiene servidor propio que pueda recibirla:
+// Estado de la API key del visitante (BYOK): chip de la barra superior, pestaña "API key" del panel
+// y chips de configuración del motor.
+// La API key vive solo en sessionStorage (esta pestaña) y solo sale del navegador hacia api.anthropic.com,
+// al enviar un mensaje. Este sitio no tiene servidor propio que pueda recibirla:
 // la CSP (connect-src https://api.anthropic.com) bloquea cualquier otro destino.
 import { escapeHtml, formatNumber, query } from './dom.js';
 import { appState } from './state.js';
@@ -13,13 +14,23 @@ export const getUserApiKey = () => sessionStorage.getItem(API_KEY_STORAGE_KEY);
 
 const lastFourCharacters = (apiKey) => apiKey.slice(-4);
 
+/** Chip de la barra superior: falta la key o está activa. Abre la pestaña "API key". */
+function renderKeyStatus() {
+  const userApiKey = getUserApiKey();
+  const chip = query('#key-status-button');
+  chip.dataset.state = userApiKey ? 'active' : 'missing';
+  query('#key-status-text').textContent = userApiKey ? `Key …${lastFourCharacters(userApiKey)}` : 'Sin API key';
+  chip.title = userApiKey ? 'Tu navegador la manda solo a api.anthropic.com' : 'Ponla para conversar en vivo (las grabaciones no la necesitan)';
+}
+
 export function renderConfigChips() {
   const { config } = appState;
+  renderKeyStatus();
   if (!config) return;
   const userApiKey = getUserApiKey();
   const keyChip = userApiKey
-    ? `<span class="chip good" title="Tu navegador la manda solo a api.anthropic.com">tu API key (…${escapeHtml(lastFourCharacters(userApiKey))}) → api.anthropic.com</span>`
-    : '<span class="chip bad" title="Ponla en el panel Usar tu propia API key">falta tu API key</span>';
+    ? `<span class="chip good">tu API key (…${escapeHtml(lastFourCharacters(userApiKey))}) → api.anthropic.com</span>`
+    : '<span class="chip bad">falta tu API key</span>';
 
   query('#config-chips').innerHTML = [
     `<span class="chip">modelo <b>${escapeHtml(config.model)}</b></span>`,
@@ -34,10 +45,9 @@ export function renderApiKeyPanel() {
   const { config } = appState;
   const userApiKey = getUserApiKey();
 
-  query('#active-key-status').textContent = userApiKey
-    ? `Key activa: sk-ant-…${lastFourCharacters(userApiKey)}`
-    : 'Sin key: la necesitas para conversar con el agente.';
-  if (!userApiKey) query('#key-panel').open = true;
+  const status = query('#active-key-status');
+  status.textContent = userApiKey ? `Key activa: sk-ant-…${lastFourCharacters(userApiKey)}` : 'Sin key: la necesitas para conversar en vivo con el agente.';
+  status.classList.toggle('active', Boolean(userApiKey));
   query('#forget-key-button').disabled = !userApiKey;
   query('#use-key-button').disabled = !query('#key-risks-checkbox').checked || !query('#api-key-input').value.trim();
   if (config) {
@@ -56,14 +66,24 @@ function renderDeployedSource(config, selector) {
     : `Código de esta página: <a href="${repository}" target="_blank" rel="noopener noreferrer">${repository.replace('https://', '')}</a> (versión local).`;
 }
 
+function showKeyError(message) {
+  const error = query('#key-error');
+  error.textContent = message;
+  error.hidden = !message;
+}
+
 function refreshKeyViews() {
   query('#api-key-input').value = '';
+  showKeyError('');
   renderApiKeyPanel();
   renderConfigChips();
 }
 
 export function bindApiKeyPanel() {
-  query('#api-key-input').oninput = renderApiKeyPanel;
+  query('#api-key-input').oninput = () => {
+    showKeyError('');
+    renderApiKeyPanel();
+  };
   query('#key-risks-checkbox').onchange = renderApiKeyPanel;
 
   query('#key-form').onsubmit = (event) => {
@@ -71,7 +91,7 @@ export function bindApiKeyPanel() {
     const apiKey = query('#api-key-input').value.trim();
     if (!query('#key-risks-checkbox').checked) return;
     if (!API_KEY_PATTERN.test(apiKey)) {
-      alert('La API key debe empezar con sk-ant- y tener un formato válido.');
+      showKeyError('La API key debe empezar con sk-ant- y tener un formato válido.');
       return;
     }
     sessionStorage.setItem(API_KEY_STORAGE_KEY, apiKey);

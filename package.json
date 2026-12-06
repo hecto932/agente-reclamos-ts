@@ -25,7 +25,8 @@
     "test:coverage": "node --import tsx --test --experimental-test-coverage --test-coverage-include=\"src/**\" --test-coverage-include=\"public/js/**\" --test-coverage-lines=95 --test-coverage-branches=90 --test-coverage-functions=90 \"test/**/*.test.ts\"",
     "typecheck": "tsc -p .",
     "build:web": "tsx scripts/build-web.ts",
-    "build:vercel": "tsx scripts/build-vercel.ts"
+    "build:vercel": "tsx scripts/build-vercel.ts",
+    "record:replays": "tsx scripts/record-replays.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.16.0"

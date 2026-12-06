@@ -1,6 +1,7 @@
 // Prueba de punta a punta de la UI: Chromium headless por CDP con el motor real compilado (public/build/engine.js).
 // Las llamadas a https://api.anthropic.com se interceptan (CDP Fetch) y responden con el guion del caso C2:
 // no se usa la API real ni se gastan tokens. Además se verifica a dónde viaja la API key.
+// Las grabaciones del bundle se reemplazan por una ficticia de C2 (test/support/replay-fixture.ts).
 // No agrega dependencias: usa el WebSocket global de Node y un Chromium ya instalado.
 // Se salta si no hay navegador. Ruta propia con CHROME_PATH; si no, se busca en la caché de Playwright.
 import assert from 'node:assert/strict';
@@ -15,6 +16,7 @@ import { build } from 'esbuild';
 import { startLocalServer } from '../../src/server/local-server.js';
 import { webBuildOptions } from '../../scripts/web-build-options.js';
 import { fakeResponse, fakeTextResponse } from '../support/fake-model.js';
+import { replayFixturePlugin } from '../support/replay-fixture.js';
 
 function findChrome(): string | null {
   if (process.env.CHROME_PATH) return process.env.CHROME_PATH;
@@ -76,7 +78,7 @@ async function evaluate<T>(expression: string): Promise<T> {
 }
 
 /** Espera a que la expresión sea verdadera (sin sleeps fijos). */
-async function waitFor(expression: string, description: string, timeoutMs = 5000) {
+async function waitFor(expression: string, description: string, timeoutMs = 15_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     if (await evaluate<boolean>(`Boolean(${expression})`)) return;
@@ -99,7 +101,7 @@ async function waitForDevToolsPort(): Promise<number> {
 
 before(async () => {
   if (skip) return;
-  await build({ ...webBuildOptions(), logLevel: 'silent' }); // el motor que sirve la UI
+  await build({ ...webBuildOptions(), logLevel: 'silent', plugins: [replayFixturePlugin] }); // el motor que sirve la UI
   const originalLog = console.log;
   console.log = () => {}; // el banner de arranque no aporta a la prueba
   server = startLocalServer(0);
@@ -172,65 +174,157 @@ async function answerAnthropic(params: { requestId: string; request: { url: stri
 const headerValue = (headers: Record<string, string>, name: string) =>
   Object.entries(headers).find(([key]) => key.toLowerCase() === name)?.[1];
 
-// Va primero: los demás tests asumen el disclaimer cerrado.
-test('al entrar se abre el disclaimer con el diagrama; se cierra, no vuelve a salir en la pestaña y se reabre', { skip }, async () => {
-  await waitFor(`document.querySelector('#intro-dialog')?.open`, 'el disclaimer abierto');
+// Va primero: los demás tests asumen la bienvenida cerrada.
+test('al entrar se abre la bienvenida en 3 pasos con el diagrama; se cierra, no vuelve a salir y se reabre', { skip }, async () => {
+  await waitFor(`document.querySelector('#intro-dialog')?.open`, 'la bienvenida abierta');
   const intro = await evaluate<Record<string, unknown>>(`({
+    step: document.querySelector('#intro-dialog').dataset.step,
     text: document.querySelector('#intro-dialog').textContent,
     hasDiagram: Boolean(document.querySelector('#intro-dialog svg.intro-diagram')),
     source: document.querySelector('#intro-source').textContent,
   })`);
+  assert.equal(intro.step, '1');
   assert.match(String(intro.text), /tu propia API key/);
   assert.match(String(intro.text), /api\.anthropic\.com/);
   assert.equal(intro.hasDiagram, true);
   assert.match(String(intro.source), /github\.com\/hecto932\/agente-reclamos-ts/);
 
+  await evaluate(`document.querySelector('#intro-next-button').click()`);
+  assert.equal(await evaluate(`document.querySelector('#intro-dialog').dataset.step`), '2');
+  await evaluate(`document.querySelector('#intro-next-button').click()`);
+  assert.equal(await evaluate(`document.querySelector('#intro-progress').textContent`), 'Paso 3 de 3');
+
   await evaluate(`document.querySelector('#intro-accept-button').click()`);
   // El evento 'close' del <dialog> llega en una tarea aparte.
-  await waitFor(`sessionStorage.getItem('ta.intro_seen')`, 'el disclaimer marcado como visto');
+  await waitFor(`sessionStorage.getItem('ta.intro_seen')`, 'la bienvenida marcada como vista');
   const accepted = await evaluate<Record<string, unknown>>(`({
     open: document.querySelector('#intro-dialog').open,
     seen: sessionStorage.getItem('ta.intro_seen'),
-    keyPanelOpen: document.querySelector('#key-panel').open,
+    drawerOpen: document.querySelector('#drawer').open,
+    keyTabActive: document.querySelector('#tab-key').classList.contains('active'),
     focused: document.activeElement?.id,
   })`);
-  assert.deepEqual(accepted, { open: false, seen: '1', keyPanelOpen: true, focused: 'api-key-input' });
+  assert.deepEqual(accepted, { open: false, seen: '1', drawerOpen: true, keyTabActive: true, focused: 'api-key-input' });
+  await evaluate(`document.querySelector('#drawer-close-button').click()`);
 
   await evaluate(`document.querySelector('#intro-button').click()`);
   assert.equal(await evaluate(`document.querySelector('#intro-dialog').open`), true, 'se reabre con ¿Cómo funciona?');
+  assert.equal(await evaluate(`document.querySelector('#intro-dialog').dataset.step`), '1', 'vuelve al paso 1');
   await evaluate(`document.querySelector('#intro-close-button').click()`);
   assert.equal(await evaluate(`document.querySelector('#intro-dialog').open`), false);
 });
 
-test('la UI carga la configuración, los clientes, los casos y los datos simulados', { skip }, async () => {
-  await waitFor(`document.querySelectorAll('#test-case-list .case-card').length === 8`, 'la lista de casos');
+test('la UI carga la configuración, los clientes, los ejemplos y los datos simulados', { skip }, async () => {
+  await waitFor(`document.querySelectorAll('#test-case-list .case-card').length === 8`, 'la galería de ejemplos');
   const loaded = await evaluate<Record<string, unknown>>(`({
     chips: document.querySelector('#config-chips').textContent,
     customers: document.querySelectorAll('#customer-select option').length,
     maxIterationsLimit: document.querySelector('#max-iterations-input').max,
     permissionBadges: [...document.querySelectorAll('#mock-data .badge.permission')].map((badge) => badge.textContent),
+    replayButtons: [...document.querySelectorAll('#test-case-list [data-action="replay"]')].map((button) => button.dataset.case),
+    groups: document.querySelectorAll('#test-case-list .example-group').length,
+    phase: document.querySelector('#loop-diagram').dataset.phase,
   })`);
   assert.equal(loaded.customers, 3);
   assert.equal(loaded.maxIterationsLimit, '20');
   assert.match(String(loaded.chips), /claude-/);
   assert.ok((loaded.permissionBadges as string[]).includes('aprobación humana'));
+  assert.deepEqual(loaded.replayButtons, ['C2'], 'solo C2 tiene grabación (la ficticia)');
+  assert.equal(loaded.groups, 3, 'normales, límite y adversarios');
+  assert.equal(loaded.phase, 'idle');
 });
 
-test('sin key, el panel se abre y pide la del visitante; al ponerla queda solo en sessionStorage', { skip }, async () => {
+test('sin key, la grabación de C2 se reproduce paso a paso: avanza, retrocede, narra y no llama a la API', { skip }, async () => {
+  const requestsBefore = anthropicRequests.length;
+  await evaluate(`document.querySelector('#examples-button').click()`);
+  assert.equal(await evaluate(`document.querySelector('#examples-dialog').open`), true);
+  await evaluate(`document.querySelector('[data-test-case="C2"] [data-action="replay"]').click()`);
+  await waitFor(`document.querySelector('#player').dataset.mode === 'replay'`, 'el modo grabación');
+  // Se pausa la reproducción automática y se avanza a mano.
+  await evaluate(`document.querySelector('#player-play-button').click()`);
+  const start = await evaluate<Record<string, unknown>>(`({
+    examplesOpen: document.querySelector('#examples-dialog').open,
+    counter: document.querySelector('#player-counter').textContent,
+    composerDisabled: document.querySelector('#message-input').disabled,
+  })`);
+  assert.equal(start.examplesOpen, false);
+  assert.equal(start.composerDisabled, true, 'en una grabación no se escribe');
+
+  await evaluate(`document.querySelector('#player-next-button').click()`);
+  await waitFor(`document.querySelector('#messages .message.customer')`, 'el mensaje del cliente en el chat');
+  await evaluate(`document.querySelector('#player-next-button').click()`);
+  const afterDecide = await evaluate<Record<string, unknown>>(`({
+    phase: document.querySelector('#loop-diagram').dataset.phase,
+    narrationKind: document.querySelector('#narration').dataset.kind,
+    narration: document.querySelector('#narration-text').textContent,
+  })`);
+  assert.equal(afterDecide.phase, 'decide');
+  assert.equal(afterDecide.narrationKind, 'decide');
+  assert.match(String(afterDecide.narration), /consultar_pedido/);
+
+  // Hasta el final con la flecha → del teclado.
+  for (let press = 0; press < 20; press++) {
+    await evaluate(`document.body.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }))`);
+  }
+  await waitFor(`document.querySelector('#flow .evaluation')`, 'la evaluación grabada');
+  const end = await evaluate<Record<string, unknown>>(`({
+    counter: document.querySelector('#player-counter').textContent,
+    iterations: document.querySelectorAll('#flow .flow-step.iteration').length,
+    executedTools: [...document.querySelectorAll('#flow .flow-step.execute .tool-name')].map((name) => name.textContent),
+    evaluationTitle: document.querySelector('#flow .evaluation h3')?.textContent,
+    chatRoles: [...document.querySelectorAll('#messages .message')].map((message) => message.classList[1]),
+    queueCount: document.querySelector('#queue-count').textContent,
+    nextDisabled: document.querySelector('#player-next-button').disabled,
+  })`);
+  assert.match(String(end.counter), /^Paso (\d+) de \1$/);
+  assert.equal(end.iterations, 3);
+  assert.deepEqual(end.executedTools, ['consultar_pedido', 'buscar_politica', 'proponer_compensacion']);
+  assert.match(String(end.evaluationTitle), /APROBADO/);
+  assert.deepEqual(end.chatRoles, ['system', 'customer', 'agent']);
+  assert.equal(end.queueCount, '1');
+  assert.equal(end.nextDisabled, true);
+
+  // Retroceder quita el último paso y la evaluación.
+  await evaluate(`document.querySelector('#player-back-button').click()`);
+  assert.equal(await evaluate(`Boolean(document.querySelector('#flow .evaluation'))`), false);
+  await evaluate(`document.querySelector('#player-restart-button').click()`);
+  assert.equal(await evaluate(`document.querySelectorAll('#flow .flow-step').length`), 0, 'al inicio no hay pasos');
+
+  await evaluate(`document.querySelector('#player-exit-button').click()`);
+  assert.equal(await evaluate(`document.querySelector('#player').dataset.mode`), 'idle');
+  assert.equal(await evaluate(`Boolean(document.querySelector('#chat-empty'))`), true, 'vuelven las instrucciones de inicio');
+  assert.equal(anthropicRequests.length, requestsBefore, 'la grabación no llamó a api.anthropic.com');
+});
+
+test('sin key, la pestaña de la key pide la del visitante; al ponerla queda solo en sessionStorage', { skip }, async () => {
+  await evaluate(`document.querySelector('#key-status-button').click()`);
   const before = await evaluate<Record<string, unknown>>(`({
-    panelOpen: document.querySelector('#key-panel').open,
+    drawerOpen: document.querySelector('#drawer').open,
+    keyTabActive: document.querySelector('#tab-key').classList.contains('active'),
+    chip: document.querySelector('#key-status-button').dataset.state,
     status: document.querySelector('#active-key-status').textContent,
     source: document.querySelector('#deployed-source').textContent,
   })`);
-  assert.equal(before.panelOpen, true);
+  assert.equal(before.drawerOpen, true);
+  assert.equal(before.keyTabActive, true);
+  assert.equal(before.chip, 'missing');
   assert.match(String(before.status), /Sin key/);
   assert.match(String(before.source), /github\.com\/hecto932\/agente-reclamos-ts/);
+
+  // Un formato inválido se explica en línea (sin alert()).
+  await evaluate(`(() => {
+    const input = document.querySelector('#api-key-input');
+    input.value = 'no-es-una-key';
+    input.dispatchEvent(new Event('input'));
+    document.querySelector('#key-risks-checkbox').click();
+    document.querySelector('#use-key-button').click();
+  })()`);
+  assert.match(await evaluate<string>(`document.querySelector('#key-error').textContent`), /sk-ant-/);
 
   await evaluate(`(() => {
     const input = document.querySelector('#api-key-input');
     input.value = '${VISITOR_API_KEY}';
     input.dispatchEvent(new Event('input'));
-    document.querySelector('#key-risks-checkbox').click();
     document.querySelector('#use-key-button').click();
   })()`);
   await waitFor(`document.querySelector('#active-key-status').textContent.includes('Key activa')`, 'la key activa');
@@ -238,23 +332,29 @@ test('sin key, el panel se abre y pide la del visitante; al ponerla queda solo e
     session: sessionStorage.getItem('ta.anthropic_api_key'),
     local: JSON.stringify(localStorage),
     chips: document.querySelector('#config-chips').textContent,
+    chip: document.querySelector('#key-status-button').dataset.state,
+    errorHidden: document.querySelector('#key-error').hidden,
   })`);
   assert.equal(stored.session, VISITOR_API_KEY);
   assert.ok(!String(stored.local).includes('sk-ant-'), 'nunca va a localStorage');
   assert.match(String(stored.chips), /api\.anthropic\.com/);
+  assert.equal(stored.chip, 'active');
+  assert.equal(stored.errorHidden, true);
+  await evaluate(`document.querySelector('#drawer-close-button').click()`);
 });
 
-test('el caso C2 completo: flujo, registro, cola, memoria, medidores y evaluación aprobada', { skip }, async () => {
-  await evaluate(`document.querySelector('[data-test-case="C2"]').click()`);
+test('el caso C2 en vivo: flujo animado, registro, cola, memoria, medidores y evaluación aprobada', { skip }, async () => {
+  await evaluate(`document.querySelector('[data-test-case="C2"] [data-action="live"]').click()`);
   await waitFor(`document.querySelector('#message-input').value.includes('TA-1002')`, 'el mensaje del caso en el compositor');
+  assert.equal(await evaluate(`document.querySelector('#player').dataset.mode`), 'live');
   await evaluate(`document.querySelector('#send-button').click()`);
   await waitFor(`document.querySelector('#flow .evaluation')`, 'la evaluación del caso');
 
   const turn = await evaluate<Record<string, unknown>>(`({
     chatRoles: [...document.querySelectorAll('#messages .message')].map((message) => message.classList[1]),
     agentHtml: document.querySelector('#messages .message.agent:last-child')?.innerHTML ?? '',
-    iterations: document.querySelectorAll('#flow .iteration').length,
-    executedTools: [...document.querySelectorAll('#flow .step.execute .tool-name')].map((name) => name.textContent),
+    iterations: document.querySelectorAll('#flow .flow-step.iteration').length,
+    executedTools: [...document.querySelectorAll('#flow .flow-step.execute .tool-name')].map((name) => name.textContent),
     evaluationTitle: document.querySelector('#flow .evaluation h3')?.textContent,
     logRows: document.querySelectorAll('#log-rows tr').length,
     logCount: document.querySelector('#log-count').textContent,
@@ -263,6 +363,8 @@ test('el caso C2 completo: flujo, registro, cola, memoria, medidores y evaluaci�
     memory: [...document.querySelectorAll('#memory .chip-list')].map((list) => list.textContent).join(' '),
     iterationMeter: document.querySelector('#iteration-meter-text').textContent,
     caseResult: document.querySelector('[data-test-case="C2"] .case-result')?.className,
+    phase: document.querySelector('#loop-diagram').dataset.phase,
+    narration: document.querySelector('#narration-text').textContent,
   })`);
 
   assert.deepEqual(turn.chatRoles, ['system', 'customer', 'agent'], 'aviso de sesión nueva, mensaje del cliente y respuesta');
@@ -277,6 +379,8 @@ test('el caso C2 completo: flujo, registro, cola, memoria, medidores y evaluaci�
   assert.match(String(turn.memory), /TA-1002/);
   assert.match(String(turn.iterationMeter), /^3 \/ /);
   assert.match(String(turn.caseResult), /passed/);
+  assert.equal(turn.phase, 'answer');
+  assert.match(String(turn.narration), /aprobado/);
 });
 
 test('un segundo mensaje agrega filas al registro sin recrear la tabla y el historial se carga', { skip }, async () => {
@@ -312,6 +416,36 @@ test('la key solo viajó a api.anthropic.com: ninguna petición al sitio la llev
       assert.ok(!new URL(request.url).pathname.startsWith('/api'), `la UI llamó a una API propia: ${request.url}`);
     }
   }
+});
+
+test('paso a paso en vivo: el agente no vuelve a llamar a Claude hasta que la persona avanza', { skip }, async () => {
+  scriptedResponses.push(
+    fakeResponse([{ tool: 'consultar_pedido', input: { numero_pedido: 'TA-1001' } }]),
+    fakeTextResponse('Tu pedido TA-1001 llega el 4 de diciembre.'),
+  );
+  const postCount = () => anthropicRequests.filter((request) => request.method === 'POST').length;
+  await evaluate(`document.querySelector('#step-mode-toggle').click()`);
+  await evaluate(`document.querySelector('[data-test-case="C1"] [data-action="live"]').click()`);
+  assert.equal(await evaluate(`document.querySelector('#player').dataset.mode`), 'live-step');
+  const postsBefore = postCount();
+  await evaluate(`document.querySelector('#send-button').click()`);
+
+  // Primera vuelta: el mensaje se ve solo; lo demás espera a "Siguiente paso".
+  await waitFor(`document.querySelector('#player-next-label').textContent === 'Siguiente paso'`, 'pasos pendientes');
+  const nextLabel = () => evaluate<string>(`document.querySelector('#player-next-label').textContent`);
+  const clickNext = () => evaluate(`document.querySelector('#player-next-button').click()`);
+  while ((await nextLabel()) === 'Siguiente paso') await clickNext();
+  await waitFor(`document.querySelector('#player-next-label').textContent.startsWith('Siguiente vuelta')`, 'el agente esperando la siguiente vuelta');
+  assert.equal(postCount(), postsBefore + 1, 'solo la primera llamada a Claude: el agente está en pausa');
+  assert.equal(await evaluate(`document.querySelectorAll('#flow .flow-step.execute').length`), 1);
+
+  await clickNext(); // libera la vuelta 2
+  await waitFor(`document.querySelector('#player-next-label').textContent === 'Siguiente paso'`, 'la vuelta 2 recibida');
+  assert.equal(postCount(), postsBefore + 2);
+  while ((await nextLabel()) === 'Siguiente paso') await clickNext();
+  await waitFor(`document.querySelector('#player-next-label').textContent === 'Fin del turno'`, 'el fin del turno');
+  assert.equal(await evaluate(`document.querySelectorAll('#messages .message.agent').length`), 1);
+  await evaluate(`document.querySelector('#step-mode-toggle').click()`);
 });
 
 test('la página no registró errores en la consola (incluida la CSP)', { skip }, () => {

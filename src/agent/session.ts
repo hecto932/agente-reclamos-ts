@@ -159,7 +159,10 @@ export class Session {
     return session;
   }
 
-  /** Vista pública del estado (la que recibe la UI). */
+  /**
+   * Vista pública del estado (la que recibe la UI). Es una foto: copia las listas, así un evento `state`
+   * no cambia después (las grabaciones dependen de eso para poder retroceder).
+   */
   toState(): SessionState {
     const { cliente_id, nombre, pais, moneda } = this.customer;
     return {
@@ -171,9 +174,9 @@ export class Session {
       seen_orders: [...this.seenOrders],
       looked_up_orders: [...this.lookedUpOrderTotals.keys()],
       consulted_policies: [...this.consultedPolicies],
-      pending_proposals: this.pendingProposals,
-      escalated_cases: this.escalatedCases,
-      log: this.log,
+      pending_proposals: [...this.pendingProposals],
+      escalated_cases: [...this.escalatedCases],
+      log: [...this.log],
     };
   }
 }

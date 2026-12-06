@@ -6,7 +6,7 @@
 // y la key es de quien prueba, así que no hay nada que proteger de esa persona.
 import type Anthropic from '@anthropic-ai/sdk';
 import type { AgentEvent } from '../agent/events.js';
-import { processMessage } from '../agent/loop.js';
+import { processMessage, type ProcessOptions } from '../agent/loop.js';
 import type { ClaudeModel } from '../agent/model.js';
 import { Session, type SerializedSession } from '../agent/session.js';
 import { buildSystemPrompt } from '../agent/system-prompt.js';
@@ -17,10 +17,14 @@ import { TEST_CASES, TEST_CASES_BY_ID, toPublicTestCase } from '../evaluation/te
 import { API_KEY_PATTERN, redactApiKeys } from '../server/security.js';
 import { TOOLS } from '../tools/catalog.js';
 import { createBrowserModel } from './browser-model.js';
+import { REPLAYS } from './replays/index.js';
+import type { Replay, ReplaySummary } from './replays/types.js';
 
 export interface EngineOptions {
   /** Crea el modelo para un mensaje con la key del visitante. Por defecto, el SDK desde el navegador. */
   createModel?: (apiKey: string) => ClaudeModel;
+  /** Grabaciones disponibles. Por defecto, las de src/web/replays. */
+  replays?: readonly Replay[];
 }
 
 export interface CreateSessionInput {
@@ -52,8 +56,15 @@ const MOCK_DATA = {
 const PUBLIC_TEST_CASES = TEST_CASES.map(toPublicTestCase);
 const CUSTOMER_LIST = Object.values(CUSTOMERS);
 
+/** Si la grabación terminó con una evaluación, si aprobó. */
+function replayPassed(replay: Replay): boolean | null {
+  const evaluation = replay.events.find((event) => event.type === 'evaluation');
+  return evaluation ? Boolean((evaluation.evaluation as { passed?: boolean }).passed) : null;
+}
+
 export function createEngine(options: EngineOptions = {}) {
   const createModel = options.createModel ?? createBrowserModel;
+  const replays = options.replays ?? REPLAYS;
   /** Sesiones de esta pestaña. Al recargar la página se pierden (como la key en sessionStorage). */
   const sessions = new Map<string, Session>();
 
@@ -81,6 +92,21 @@ export function createEngine(options: EngineOptions = {}) {
     listCustomers: () => CUSTOMER_LIST,
     listTestCases: () => PUBLIC_TEST_CASES,
     getMockData: () => MOCK_DATA,
+
+    /** Casos que tienen una grabación para reproducir sin API key. */
+    listReplays(): ReplaySummary[] {
+      return replays.map((replay) => ({
+        case_id: replay.case_id,
+        model: replay.model,
+        recorded_at: replay.recorded_at,
+        passed: replayPassed(replay),
+      }));
+    },
+
+    /** La grabación completa de un caso, o null si no hay. */
+    getReplay(caseId: string): Replay | null {
+      return replays.find((replay) => replay.case_id === caseId) ?? null;
+    },
 
     /** Abre una sesión. La identidad del cliente la fija el sistema; el modelo nunca la recibe. */
     createSession(input: CreateSessionInput) {
@@ -111,20 +137,26 @@ export function createEngine(options: EngineOptions = {}) {
      * La key se usa solo para crear el modelo de ESTE mensaje: no se guarda en la sesión ni en el motor.
      * Lanza un error si el mensaje no se puede procesar (sin key, texto vacío, sesión ocupada…).
      */
-    async sendMessage(sessionId: string, text: string, apiKey: string | null, onEvent: (event: AgentEvent) => void): Promise<void> {
+    async sendMessage(
+      sessionId: string,
+      text: string,
+      apiKey: string | null,
+      onEvent: (event: AgentEvent) => void,
+      processOptions: ProcessOptions = {},
+    ): Promise<void> {
       const session = sessionOrFail(sessionId);
       const trimmedText = text.trim();
       if (!trimmedText) throw new Error('texto vacío');
 
       const trimmedKey = apiKey?.trim() ?? '';
-      if (!trimmedKey) throw new Error('Pon tu API key de Anthropic en el panel "Usar tu propia API key" para conversar.');
+      if (!trimmedKey) throw new Error('Pon tu API key de Anthropic (botón de la key, arriba a la derecha) para conversar.');
       if (!API_KEY_PATTERN.test(trimmedKey)) throw new Error('La API key debe empezar con sk-ant- y tener un formato válido.');
       // processMessage pone y quita session.busy; aquí se rechaza antes para no emitir eventos.
       if (session.busy) throw new Error('la sesión está procesando otro mensaje');
 
       try {
         const isFirstMessage = session.messages.length === 0;
-        const turn = await processMessage(session, trimmedText, createModel(trimmedKey), onEvent);
+        const turn = await processMessage(session, trimmedText, createModel(trimmedKey), onEvent, processOptions);
         // Si la sesión se abrió desde un caso de prueba, se evalúa el primer mensaje.
         const testCase = session.testCaseId ? TEST_CASES_BY_ID.get(session.testCaseId) : undefined;
         if (testCase && isFirstMessage) onEvent({ type: 'evaluation', evaluation: evaluateCase(testCase, session, turn) });

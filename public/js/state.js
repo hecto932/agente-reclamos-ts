@@ -1,11 +1,7 @@
 // Estado de la UI. Un solo objeto compartido por todos los módulos.
 
 const emptyFlowState = () => ({
-  /** Contenedor del turno actual en la pestaña Flujo. */
-  turnBody: null,
-  /** Caja de la vuelta actual y su paso "Decidir". */
-  iterationBox: null,
-  decideStep: null,
+  /** Vuelta que se está mostrando (para el medidor). */
   currentIteration: 0,
 });
 
@@ -13,6 +9,10 @@ export const appState = {
   config: null,
   customers: [],
   testCases: [],
+  /** id del caso → resumen de su grabación (engine.listReplays). */
+  replays: new Map(),
+  /** La grabación que se está reproduciendo, o null. */
+  replay: null,
   mockData: null,
   /** SessionState que manda el servidor. */
   session: null,

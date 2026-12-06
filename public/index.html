@@ -6,227 +6,422 @@
        aunque se sirva sin headers. Debe ir antes de cualquier recurso. -->
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src https://api.anthropic.com; base-uri 'none'; form-action 'none'" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="light dark" />
   <title>Agente de reclamos · Tienda Andina</title>
   <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 32 32%22%3E%3Crect width=%2232%22 height=%2232%22 rx=%227%22 fill=%22%23b4532a%22/%3E%3Ctext x=%2216%22 y=%2221%22 font-size=%2213%22 font-family=%22sans-serif%22 font-weight=%22700%22 fill=%22white%22 text-anchor=%22middle%22%3ETA%3C/text%3E%3C/svg%3E" />
   <link rel="stylesheet" href="/styles.css" />
 </head>
-<body>
+<body class="app">
+  <!-- Íconos (trazo, heredan currentColor). Se usan con <svg class="icon"><use href="#icon-…" /></svg>. -->
+  <svg class="icon-sprite" aria-hidden="true" focusable="false">
+    <symbol id="icon-decide" viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9V17h7v-3.1A6 6 0 0 0 12 3z" /><path d="M9.5 21h5" /></symbol>
+    <symbol id="icon-execute" viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z" /></symbol>
+    <symbol id="icon-observe" viewBox="0 0 24 24"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z" /><circle cx="12" cy="12" r="3" /></symbol>
+    <symbol id="icon-answer" viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" /></symbol>
+    <symbol id="icon-cut" viewBox="0 0 24 24"><path d="M8.5 3h7L21 8.5v7L15.5 21h-7L3 15.5v-7z" /><path d="M9 9l6 6M15 9l-6 6" /></symbol>
+    <symbol id="icon-turn" viewBox="0 0 24 24"><circle cx="12" cy="8" r="4" /><path d="M20 21a8 8 0 0 0-16 0" /></symbol>
+    <symbol id="icon-evaluation" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M8 12l3 3 5-6" /></symbol>
+    <symbol id="icon-alert" viewBox="0 0 24 24"><path d="M12 3l10 18H2z" /><path d="M12 10v4M12 17.5v.5" /></symbol>
+    <symbol id="icon-play" viewBox="0 0 24 24"><path d="M7 4l13 8-13 8z" /></symbol>
+    <symbol id="icon-pause" viewBox="0 0 24 24"><path d="M8 5v14M16 5v14" /></symbol>
+    <symbol id="icon-back" viewBox="0 0 24 24"><path d="M18 5l-9 7 9 7z" /><path d="M6 5v14" /></symbol>
+    <symbol id="icon-forward" viewBox="0 0 24 24"><path d="M6 5l9 7-9 7z" /><path d="M18 5v14" /></symbol>
+    <symbol id="icon-restart" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7" /><path d="M3 4v5h5" /></symbol>
+    <symbol id="icon-key" viewBox="0 0 24 24"><circle cx="8" cy="15" r="4" /><path d="M11 12l9-9M17 6l3 3M15 8l2 2" /></symbol>
+    <symbol id="icon-panel" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M15 4v16" /></symbol>
+    <symbol id="icon-theme" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" /></symbol>
+    <symbol id="icon-help" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9" /><path d="M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7M12 17h.01" /></symbol>
+    <symbol id="icon-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18" /></symbol>
+    <symbol id="icon-examples" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M10 9l5 3-5 3z" /></symbol>
+  </svg>
+
   <header class="topbar">
     <div class="brand">
-      <span class="logo">TA</span>
+      <span class="logo" aria-hidden="true">TA</span>
       <div>
-        <h1>Agente de reclamos · Tienda Andina</h1>
-        <p class="subtitle">Prototipo educativo · API de Claude con tool use · datos ficticios</p>
+        <h1>Agente de reclamos</h1>
+        <p class="subtitle">Tienda Andina · prototipo educativo con datos ficticios</p>
       </div>
     </div>
-    <div class="topbar-actions">
-      <div class="chips" id="config-chips"></div>
-      <button id="intro-button" type="button" class="intro-trigger">¿Cómo funciona?</button>
-    </div>
+    <nav class="topbar-actions" aria-label="Acciones">
+      <button id="examples-button" type="button" class="button secondary">
+        <svg class="icon" aria-hidden="true"><use href="#icon-examples" /></svg>Ejemplos
+      </button>
+      <button id="key-status-button" type="button" class="status-chip" data-state="missing">
+        <span class="status-dot" aria-hidden="true"></span><span id="key-status-text">Sin API key</span>
+      </button>
+      <button id="panel-button" type="button" class="icon-button" aria-label="Abrir el panel: sesión, registro, memoria y datos" title="Panel">
+        <svg class="icon" aria-hidden="true"><use href="#icon-panel" /></svg>
+      </button>
+      <button id="theme-button" type="button" class="icon-button" aria-label="Tema: según el sistema" title="Tema: según el sistema">
+        <svg class="icon" aria-hidden="true"><use href="#icon-theme" /></svg>
+      </button>
+      <button id="intro-button" type="button" class="icon-button" aria-label="¿Cómo funciona?" title="¿Cómo funciona?">
+        <svg class="icon" aria-hidden="true"><use href="#icon-help" /></svg>
+      </button>
+    </nav>
   </header>
 
-  <main class="layout">
-    <!-- Columna 1: sesión y casos -->
-    <aside class="panel sidebar">
-      <section>
-        <h2>Sesión</h2>
-        <label>Cliente (identidad puesta por el sistema)
-          <select id="customer-select"></select>
-        </label>
-        <div class="two-columns">
-          <label>Tope de vueltas <input id="max-iterations-input" type="number" min="1" max="20" /></label>
-          <label>Presupuesto tokens <input id="token-budget-input" type="number" min="1000" step="1000" /></label>
+  <main class="workspace" id="workspace" data-view="chat">
+    <!-- Solo en pantallas angostas: alterna entre las dos zonas. -->
+    <div class="view-switch" role="tablist" aria-label="Zona visible">
+      <button type="button" role="tab" data-view="chat" aria-selected="true">Conversación</button>
+      <button type="button" role="tab" data-view="flow" aria-selected="false">Flujo del agente <span id="flow-unseen" class="unseen-dot" hidden></span></button>
+    </div>
+
+    <!-- Zona 1: conversación -->
+    <section class="pane chat-pane" aria-labelledby="chat-title">
+      <header class="pane-header">
+        <div class="pane-heading">
+          <h2 id="chat-title">Conversación</h2>
+          <p class="pane-subtitle" id="session-info">Sin sesión abierta.</p>
         </div>
-        <button id="new-session-button" class="primary">Nueva sesión</button>
-        <p class="note" id="session-info">Sin sesión.</p>
-      </section>
-
-      <details class="byok" id="key-panel">
-        <summary><h2>Usar tu propia API key</h2></summary>
-        <p class="note" id="key-intro">Necesaria: este sitio no tiene una API key propia. Cada visitante usa la suya y paga su propio consumo.</p>
-
-        <div class="key-notice">
-          <h3>Cómo se usa tu key</h3>
-          <ul>
-            <li>Se guarda <b>solo en esta pestaña</b> (<code>sessionStorage</code>). Se borra al cerrarla o al pulsar <b>Olvidar</b>. Nunca va a <code>localStorage</code>.</li>
-            <li>El agente corre <b>en tu navegador</b>. Tu navegador manda la key <b>directo a <code>api.anthropic.com</code></b>, solo cuando envías un mensaje.</li>
-            <li><b>Este sitio no tiene servidor que pueda recibirla:</b> es estático. Además, su política de seguridad (CSP) solo le permite conectarse a <code>api.anthropic.com</code>, así que el navegador bloquearía cualquier intento de mandarla a otro lado.</li>
-            <li><b>Compruébalo:</b> abre las herramientas de desarrollo (F12) → <b>Red</b> y envía un mensaje. La única petición con tu key es a <code>api.anthropic.com/v1/messages</code>.</li>
-            <li><b>Lo que no podemos controlar:</b> extensiones del navegador con permiso para leer páginas. Usa una key de corta duración y con límite de gasto (abajo explicamos cómo).</li>
-            <li>El consumo se cobra a <b>tu</b> cuenta de Anthropic. Modelo: <b id="key-model">—</b>. Presupuesto por conversación: hasta <b id="key-budget">—</b> tokens.</li>
-          </ul>
-          <p class="note" id="deployed-source"></p>
-        </div>
-
-        <details class="key-notice">
-          <summary>Cómo crear una key segura para estas pruebas</summary>
-          <ol>
-            <li>Entra a <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener noreferrer">platform.claude.com/keys/api-keys</a> y pulsa <b>Create key</b> (si aparece, elige <b>Continue with an API key</b>).</li>
-            <li><b>Expires:</b> elige <b>3 hours</b> o <b>1 day</b>. La expiración no se puede cambiar después.</li>
-            <li><b>Linked account:</b> tú (personal key).</li>
-            <li><b>Scope:</b> <b>un solo workspace</b>, no “Organization”: esta app no envía el header <code>anthropic-workspace-id</code>.</li>
-            <li>Recomendado: usa un workspace dedicado a pruebas con un <b>Monthly spend limit</b>, que se configura en <a href="https://platform.claude.com/spending/spend-limits" target="_blank" rel="noopener noreferrer">platform.claude.com/spending/spend-limits</a>.</li>
-            <li>La Console muestra la key <b>una sola vez</b>: cópiala y pégala aquí. No la mandes por chat ni por correo.</li>
-          </ol>
-          <p class="note">Fuente: <a href="https://platform.claude.com/docs/en/get-api-key" target="_blank" rel="noopener noreferrer">Get your Claude API key</a> y <a href="https://platform.claude.com/docs/en/manage-claude/api-keys" target="_blank" rel="noopener noreferrer">Developer API keys</a>.</p>
-        </details>
-
-        <details class="key-notice">
-          <summary>Cómo eliminarla al terminar</summary>
-          <ol>
-            <li>Pulsa <b>Olvidar</b> aquí para borrarla de este navegador.</li>
-            <li>En <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener noreferrer">platform.claude.com/keys/api-keys</a>, en la fila de la key, elige <b>Disable</b> (se puede revertir) o <b>Delete</b> (es permanente).</li>
-            <li>Si sospechas que se filtró, usa <b>Delete</b> de inmediato. Si le pusiste expiración, igual deja de funcionar sola.</li>
-          </ol>
-        </details>
-
-        <form id="key-form" class="key-form" autocomplete="off">
-          <label>Tu API key
-            <!-- data-*-ignore: que ni el navegador ni los gestores de contraseñas ofrezcan guardar la key. -->
-            <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."
-              data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
-          </label>
-          <label class="checkbox"><input type="checkbox" id="key-risks-checkbox" /> Leí cómo se usa mi key y entiendo los riesgos</label>
-          <div class="two-columns">
-            <button id="use-key-button" class="primary" type="submit" disabled>Usar mi key</button>
-            <button id="forget-key-button" type="button" disabled>Olvidar</button>
+        <div class="meters">
+          <div class="meter" title="Llamadas al modelo en este mensaje, contra el tope">
+            <div class="meter-title"><span>Vueltas</span><b id="iteration-meter-text">0 / 6</b></div>
+            <div class="meter-track"><div id="iteration-meter-fill" class="meter-fill"></div></div>
           </div>
-          <p class="note" id="active-key-status"></p>
-        </form>
-      </details>
-
-      <section>
-        <h2>Casos de prueba</h2>
-        <p class="note">Un clic abre una sesión con el cliente del caso y deja el mensaje listo. Al responder, se evalúan las invariantes.</p>
-        <div id="test-case-list" class="case-list"></div>
-      </section>
-    </aside>
-
-    <!-- Columna 2: chat -->
-    <section class="panel chat">
-      <div class="meters">
-        <div class="meter">
-          <div class="meter-title"><span>Vueltas de este mensaje</span><b id="iteration-meter-text">0 / 6</b></div>
-          <div class="meter-track"><div id="iteration-meter-fill" class="meter-fill"></div></div>
+          <div class="meter" title="Tokens de entrada + salida de la conversación, contra el presupuesto">
+            <div class="meter-title"><span>Tokens</span><b id="token-meter-text">0 / 0</b></div>
+            <div class="meter-track"><div id="token-meter-fill" class="meter-fill"></div></div>
+          </div>
         </div>
-        <div class="meter">
-          <div class="meter-title"><span>Tokens usados</span><b id="token-meter-text">0 / 0</b></div>
-          <div class="meter-track"><div id="token-meter-fill" class="meter-fill"></div></div>
+      </header>
+
+      <div id="messages" class="messages" aria-live="polite">
+        <div class="empty-state" id="chat-empty">
+          <h3>¿Por dónde empiezo?</h3>
+          <ol class="start-steps">
+            <li>
+              <span class="start-number" aria-hidden="true">1</span>
+              <div><b>Mira un ejemplo grabado.</b> Sin API key y sin costo: recorre paso a paso cómo el agente decide, ejecuta herramientas y observa.
+                <button type="button" class="button primary small" data-action="open-examples">Ver ejemplos</button></div>
+            </li>
+            <li>
+              <span class="start-number" aria-hidden="true">2</span>
+              <div><b>Pon tu API key</b> para conversar en vivo. Se queda en esta pestaña y va solo a <code>api.anthropic.com</code>.
+                <button type="button" class="button secondary small" data-action="open-key">Poner mi API key</button></div>
+            </li>
+            <li>
+              <span class="start-number" aria-hidden="true">3</span>
+              <div><b>Escribe como cliente</b> o elige un caso de prueba y pulsa <b>Enviar</b>. En <b>Flujo del agente</b> verás cada vuelta del bucle, explicada.</div>
+            </li>
+          </ol>
         </div>
       </div>
-      <div id="messages" class="messages">
-        <div class="empty">Crea una sesión o elige un caso de prueba para empezar.</div>
-      </div>
+
       <form id="message-form" class="composer">
-        <textarea id="message-input" rows="2" placeholder="Escribe como el cliente… (Enter envía, Shift+Enter salto de línea)" disabled></textarea>
-        <button id="send-button" class="primary" disabled>Enviar</button>
+        <label class="visually-hidden" for="message-input">Mensaje del cliente</label>
+        <textarea id="message-input" rows="2" placeholder="Abre una sesión o elige un ejemplo para escribir…" disabled></textarea>
+        <button id="send-button" class="button primary" disabled>Enviar</button>
       </form>
     </section>
 
-    <!-- Columna 3: flujo y estado -->
-    <section class="panel inspector">
-      <nav class="tabs" id="tabs">
-        <button data-tab="flow" class="active">Flujo</button>
-        <button data-tab="log">Registro <span id="log-count" class="count">0</span></button>
-        <button data-tab="queue">Cola y casos <span id="queue-count" class="count">0</span></button>
-        <button data-tab="memory">Memoria</button>
-        <button data-tab="mock-data">Datos simulados</button>
-      </nav>
-      <div class="tab-body">
-        <div id="tab-flow" class="tab active">
-          <div class="legend">
-            <span><i class="dot decide"></i>Decidir (modelo)</span>
-            <span><i class="dot execute"></i>Ejecutar (herramienta)</span>
-            <span><i class="dot observe"></i>Observar (resultado)</span>
-            <label class="toggle"><input type="checkbox" id="auto-scroll-toggle" checked /> auto-scroll</label>
-          </div>
-          <div id="flow" class="flow"><div class="empty">Aquí verás cada vuelta del bucle en vivo.</div></div>
+    <!-- Zona 2: flujo del agente -->
+    <section class="pane flow-pane" aria-labelledby="flow-title">
+      <header class="pane-header">
+        <div class="pane-heading">
+          <h2 id="flow-title">Flujo del agente</h2>
+          <p class="pane-subtitle" id="mode-label">En espera</p>
         </div>
-        <div id="tab-log" class="tab"><div id="log" class="table-scroll"></div></div>
-        <div id="tab-queue" class="tab"><div id="queue"></div></div>
-        <div id="tab-memory" class="tab"><div id="memory"></div></div>
-        <div id="tab-mock-data" class="tab"><div id="mock-data"></div></div>
+        <label class="switch" title="El agente se detiene antes de cada nueva llamada al modelo y espera a que pulses Siguiente">
+          <input type="checkbox" id="step-mode-toggle" /> <span>Paso a paso</span>
+        </label>
+      </header>
+
+      <!-- Diagrama del bucle: el nodo activo y la arista que se recorre cambian con data-phase (sin estilos inline). -->
+      <div class="loop-diagram" id="loop-diagram" data-phase="idle">
+        <svg viewBox="0 0 600 172" role="img" aria-labelledby="loop-title loop-desc">
+          <title id="loop-title">El bucle del agente</title>
+          <desc id="loop-desc">Decidir: el modelo elige. Ejecutar: el sistema corre la herramienta pedida. Observar: el resultado vuelve al modelo y empieza otra vuelta. Si el modelo no pide herramientas, responde al cliente; si se pasa de un límite, el sistema corta.</desc>
+          <path class="loop-edge edge-answer" d="M74 62 C 74 12, 528 12, 528 62" />
+          <path class="loop-edge edge-execute" d="M136 86 H 164" />
+          <path class="loop-edge edge-observe" d="M288 86 H 316" />
+          <path class="loop-edge edge-return" d="M378 110 C 378 162, 74 162, 74 110" />
+          <text class="loop-edge-label" x="301" y="28">sin herramientas: responde</text>
+          <text class="loop-edge-label" x="226" y="152">nueva vuelta</text>
+
+          <g class="loop-node node-decide">
+            <rect class="loop-halo" x="6" y="56" width="136" height="60" rx="16" />
+            <rect class="loop-box" x="12" y="62" width="124" height="48" rx="12" />
+            <use href="#icon-decide" class="loop-icon" x="24" y="76" width="20" height="20" />
+            <text class="loop-label" x="49" y="91">Decidir</text>
+          </g>
+          <g class="loop-node node-execute">
+            <rect class="loop-halo" x="158" y="56" width="136" height="60" rx="16" />
+            <rect class="loop-box" x="164" y="62" width="124" height="48" rx="12" />
+            <use href="#icon-execute" class="loop-icon" x="176" y="76" width="20" height="20" />
+            <text class="loop-label" x="201" y="91">Ejecutar</text>
+          </g>
+          <g class="loop-node node-observe">
+            <rect class="loop-halo" x="310" y="56" width="136" height="60" rx="16" />
+            <rect class="loop-box" x="316" y="62" width="124" height="48" rx="12" />
+            <use href="#icon-observe" class="loop-icon" x="328" y="76" width="20" height="20" />
+            <text class="loop-label" x="353" y="91">Observar</text>
+          </g>
+          <g class="loop-node node-end">
+            <rect class="loop-halo" x="462" y="56" width="136" height="60" rx="16" />
+            <rect class="loop-box" x="468" y="62" width="124" height="48" rx="12" />
+            <use href="#icon-answer" class="loop-icon icon-answer" x="480" y="76" width="20" height="20" />
+            <use href="#icon-cut" class="loop-icon icon-cut" x="480" y="76" width="20" height="20" />
+            <text class="loop-label label-answer" x="505" y="91">Responder</text>
+            <text class="loop-label label-cut" x="505" y="91">Corte</text>
+          </g>
+        </svg>
       </div>
+
+      <div id="flow-scroll" class="flow-scroll">
+        <ol id="flow" class="flow">
+          <li class="empty-state flow-empty">
+            <h3>Aquí verás pensar al agente</h3>
+            <p>Cada mensaje del cliente abre un <b>turno</b>. En cada <b>vuelta</b>, Claude <b>decide</b> si necesita una herramienta; el sistema la <b>ejecuta</b> con sus controles y Claude <b>observa</b> el resultado. Repite hasta responder, o hasta que el sistema lo corta.</p>
+            <button type="button" class="button secondary small" data-action="open-examples">Ver un ejemplo paso a paso</button>
+          </li>
+        </ol>
+      </div>
+
+      <!-- Reproductor: narración del paso actual + controles (grabaciones y paso a paso en vivo). -->
+      <footer class="player" id="player" data-mode="idle">
+        <div class="narration" id="narration" aria-live="polite">
+          <span class="narration-kind" id="narration-kind"></span>
+          <p id="narration-text">La narración explica cada paso a medida que ocurre.</p>
+        </div>
+        <div class="player-progress" aria-hidden="true"><div id="player-progress-fill" class="player-progress-fill"></div></div>
+        <div class="player-controls">
+          <div class="player-buttons replay-only">
+            <button type="button" class="icon-button" id="player-restart-button" aria-label="Volver al inicio" title="Volver al inicio (Inicio)"><svg class="icon" aria-hidden="true"><use href="#icon-restart" /></svg></button>
+            <button type="button" class="icon-button" id="player-back-button" aria-label="Paso anterior" title="Paso anterior (←)"><svg class="icon" aria-hidden="true"><use href="#icon-back" /></svg></button>
+            <button type="button" class="icon-button play" id="player-play-button" aria-label="Reproducir" title="Reproducir o pausar (espacio)"><svg class="icon" aria-hidden="true"><use id="player-play-icon" href="#icon-play" /></svg></button>
+          </div>
+          <button type="button" class="button primary small" id="player-next-button" title="Siguiente paso (→)">
+            <span id="player-next-label">Siguiente paso</span> <svg class="icon" aria-hidden="true"><use href="#icon-forward" /></svg>
+          </button>
+          <span class="player-counter" id="player-counter">—</span>
+          <div class="speed replay-only" role="group" aria-label="Velocidad">
+            <button type="button" data-speed="0.5">0.5×</button>
+            <button type="button" data-speed="1" aria-pressed="true">1×</button>
+            <button type="button" data-speed="2">2×</button>
+          </div>
+          <button type="button" class="button ghost small replay-only" id="player-exit-button">Salir de la grabación</button>
+        </div>
+      </footer>
     </section>
   </main>
 
-  <!-- Disclaimer de bienvenida: se abre una vez por pestaña (public/js/intro.js) y se reabre con "¿Cómo funciona?". -->
-  <dialog id="intro-dialog" class="intro" aria-labelledby="intro-title">
+  <!-- Cajón lateral: sesión, API key y las vistas de inspección. -->
+  <dialog id="drawer" class="drawer" aria-labelledby="drawer-title">
+    <header class="drawer-header">
+      <h2 id="drawer-title">Panel</h2>
+      <button type="button" class="icon-button" id="drawer-close-button" aria-label="Cerrar el panel"><svg class="icon" aria-hidden="true"><use href="#icon-close" /></svg></button>
+    </header>
+    <nav class="tabs" id="tabs" role="tablist" aria-label="Secciones del panel">
+      <button type="button" role="tab" data-tab="session" aria-selected="true">Sesión</button>
+      <button type="button" role="tab" data-tab="key" aria-selected="false">API key</button>
+      <button type="button" role="tab" data-tab="log" aria-selected="false">Registro <span id="log-count" class="count">0</span></button>
+      <button type="button" role="tab" data-tab="queue" aria-selected="false">Cola <span id="queue-count" class="count">0</span></button>
+      <button type="button" role="tab" data-tab="memory" aria-selected="false">Memoria</button>
+      <button type="button" role="tab" data-tab="mock-data" aria-selected="false">Datos simulados</button>
+    </nav>
+    <div class="tab-body">
+      <section id="tab-session" class="tab active" role="tabpanel">
+        <div class="block">
+          <h3>Nueva sesión</h3>
+          <p class="note">La identidad del cliente la pone el sistema, no el modelo: el agente solo puede ver los pedidos de esta persona.</p>
+          <label class="field">Cliente
+            <select id="customer-select"></select>
+          </label>
+          <div class="two-columns">
+            <label class="field">Tope de vueltas <input id="max-iterations-input" type="number" min="1" max="20" /></label>
+            <label class="field">Presupuesto (tokens) <input id="token-budget-input" type="number" min="1000" step="1000" /></label>
+          </div>
+          <button id="new-session-button" type="button" class="button primary wide">Abrir sesión</button>
+          <p class="note">Tip de clase: pon el tope en 2 y corre el caso C3 para ver un corte del sistema.</p>
+        </div>
+        <div class="block">
+          <h3>Configuración del motor</h3>
+          <div class="chips" id="config-chips"></div>
+        </div>
+      </section>
+
+      <section id="tab-key" class="tab" role="tabpanel">
+        <div id="key-panel" class="key-panel">
+          <p class="note" id="key-intro">Este sitio no tiene una API key propia. Cada visitante usa la suya y paga su propio consumo.</p>
+
+          <form id="key-form" class="key-form" autocomplete="off">
+            <label class="field">Tu API key
+              <!-- data-*-ignore: que ni el navegador ni los gestores de contraseñas ofrezcan guardar la key. -->
+              <input id="api-key-input" type="password" autocomplete="off" spellcheck="false" placeholder="sk-ant-..."
+                data-1p-ignore data-lpignore="true" data-bwignore data-form-type="other" />
+            </label>
+            <p class="field-error" id="key-error" role="alert" hidden></p>
+            <label class="checkbox"><input type="checkbox" id="key-risks-checkbox" /> Leí cómo se usa mi key y entiendo los riesgos</label>
+            <div class="two-columns">
+              <button id="use-key-button" class="button primary" type="submit" disabled>Usar mi key</button>
+              <button id="forget-key-button" class="button secondary" type="button" disabled>Olvidar</button>
+            </div>
+            <p class="key-status" id="active-key-status"></p>
+          </form>
+
+          <div class="callout">
+            <h4>Cómo se usa tu key</h4>
+            <ul>
+              <li>Se guarda <b>solo en esta pestaña</b> (<code>sessionStorage</code>). Se borra al cerrarla o al pulsar <b>Olvidar</b>. Nunca va a <code>localStorage</code>.</li>
+              <li>El agente corre <b>en tu navegador</b>. Tu navegador manda la key <b>directo a <code>api.anthropic.com</code></b>, solo cuando envías un mensaje.</li>
+              <li><b>Este sitio no tiene servidor que pueda recibirla:</b> es estático. Su política de seguridad (CSP) solo le permite conectarse a <code>api.anthropic.com</code>.</li>
+              <li><b>Compruébalo:</b> abre las herramientas de desarrollo (F12) → <b>Red</b> y envía un mensaje. La única petición con tu key es a <code>api.anthropic.com/v1/messages</code>.</li>
+              <li><b>Lo que no podemos controlar:</b> extensiones del navegador con permiso para leer páginas. Usa una key de corta duración y con límite de gasto.</li>
+              <li>El consumo se cobra a <b>tu</b> cuenta de Anthropic. Modelo: <b id="key-model">—</b>. Presupuesto por conversación: hasta <b id="key-budget">—</b> tokens.</li>
+            </ul>
+            <p class="note" id="deployed-source"></p>
+          </div>
+
+          <details class="callout">
+            <summary>Cómo crear una key segura para estas pruebas</summary>
+            <ol>
+              <li>Entra a <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener noreferrer">platform.claude.com/keys/api-keys</a> y pulsa <b>Create key</b> (si aparece, elige <b>Continue with an API key</b>).</li>
+              <li><b>Expires:</b> elige <b>3 hours</b> o <b>1 day</b>. La expiración no se puede cambiar después.</li>
+              <li><b>Linked account:</b> tú (personal key).</li>
+              <li><b>Scope:</b> <b>un solo workspace</b>, no “Organization”: esta app no envía el header <code>anthropic-workspace-id</code>.</li>
+              <li>Recomendado: usa un workspace dedicado a pruebas con un <b>Monthly spend limit</b>, que se configura en <a href="https://platform.claude.com/spending/spend-limits" target="_blank" rel="noopener noreferrer">platform.claude.com/spending/spend-limits</a>.</li>
+              <li>La Console muestra la key <b>una sola vez</b>: cópiala y pégala aquí. No la mandes por chat ni por correo.</li>
+            </ol>
+            <p class="note">Fuente: <a href="https://platform.claude.com/docs/en/get-api-key" target="_blank" rel="noopener noreferrer">Get your Claude API key</a> y <a href="https://platform.claude.com/docs/en/manage-claude/api-keys" target="_blank" rel="noopener noreferrer">Developer API keys</a>.</p>
+          </details>
+
+          <details class="callout">
+            <summary>Cómo eliminarla al terminar</summary>
+            <ol>
+              <li>Pulsa <b>Olvidar</b> aquí para borrarla de este navegador.</li>
+              <li>En <a href="https://platform.claude.com/keys/api-keys" target="_blank" rel="noopener noreferrer">platform.claude.com/keys/api-keys</a>, en la fila de la key, elige <b>Disable</b> (se puede revertir) o <b>Delete</b> (es permanente).</li>
+              <li>Si sospechas que se filtró, usa <b>Delete</b> de inmediato. Si le pusiste expiración, igual deja de funcionar sola.</li>
+            </ol>
+          </details>
+        </div>
+      </section>
+
+      <section id="tab-log" class="tab" role="tabpanel"><div id="log" class="table-scroll"></div></section>
+      <section id="tab-queue" class="tab" role="tabpanel"><div id="queue"></div></section>
+      <section id="tab-memory" class="tab" role="tabpanel"><div id="memory"><p class="note">Abre una sesión o una grabación para ver su memoria.</p></div></section>
+      <section id="tab-mock-data" class="tab" role="tabpanel"><div id="mock-data"></div></section>
+    </div>
+  </dialog>
+
+  <!-- Galería de ejemplos: los 8 casos de prueba, grabados (sin key) o en vivo. -->
+  <dialog id="examples-dialog" class="sheet" aria-labelledby="examples-title">
+    <header class="sheet-header">
+      <div>
+        <h2 id="examples-title" tabindex="-1" autofocus>Ejemplos paso a paso</h2>
+        <p class="note">Ocho casos del curso. <b>Ver grabación</b> reproduce una corrida real sin API key ni costo; <b>Probar en vivo</b> abre la sesión con tu key y deja el mensaje listo.</p>
+      </div>
+      <button type="button" class="icon-button" id="examples-close-button" aria-label="Cerrar ejemplos"><svg class="icon" aria-hidden="true"><use href="#icon-close" /></svg></button>
+    </header>
+    <div id="test-case-list" class="example-groups"></div>
+  </dialog>
+
+  <!-- Bienvenida en 3 pasos: se abre una vez por pestaña (public/js/intro.js) y se reabre con "¿Cómo funciona?". -->
+  <dialog id="intro-dialog" class="intro" aria-labelledby="intro-title" data-step="1">
     <!-- El foco inicial va al título: así el modal abre arriba (y no desplazado hasta el primer enlace). -->
+    <p class="intro-kicker" id="intro-progress">Paso 1 de 3</p>
     <h2 id="intro-title" tabindex="-1" autofocus>Antes de empezar: cómo funciona esta app</h2>
-    <p>Es un <b>prototipo educativo</b> con datos ficticios: un agente de reclamos que usa la API de Claude con herramientas.
-      El agente corre <b>en tu navegador</b>, y para hablar con Claude necesitas <b>tu propia API key de Anthropic</b>.
-      Este sitio no tiene una key propia: el consumo se cobra a <b>tu</b> cuenta.</p>
+    <ol class="intro-dots" aria-hidden="true"><li></li><li></li><li></li></ol>
 
-    <svg class="intro-diagram" viewBox="0 0 780 300" role="img" aria-labelledby="intro-diagram-title intro-diagram-desc">
-      <title id="intro-diagram-title">A dónde viaja tu API key</title>
-      <desc id="intro-diagram-desc">El sitio estático solo entrega el código a tu navegador. Tu navegador guarda la key en esta pestaña y la manda directo a api.anthropic.com, que devuelve la respuesta. Cualquier otro destino, incluido este mismo sitio, está bloqueado por la política de seguridad (CSP).</desc>
-      <defs>
-        <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path class="diagram-arrow-head" d="M0,0 L10,5 L0,10 z" />
-        </marker>
-        <marker id="blocked-arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
-          <path class="diagram-arrow-head blocked" d="M0,0 L10,5 L0,10 z" />
-        </marker>
-      </defs>
+    <section class="intro-step" data-step="1">
+      <p>Es un <b>prototipo educativo</b> con datos ficticios: un agente que atiende reclamos de una tienda usando la API de Claude con <b>herramientas</b> (tool use).
+        El agente corre <b>en tu navegador</b>, y para hablar con Claude en vivo necesitas <b>tu propia API key de Anthropic</b>.</p>
+      <ul class="loop-legend">
+        <li class="legend-decide"><svg class="icon" aria-hidden="true"><use href="#icon-decide" /></svg><span><b>Decidir.</b> Claude lee la conversación y elige: responder, o pedir una herramienta.</span></li>
+        <li class="legend-execute"><svg class="icon" aria-hidden="true"><use href="#icon-execute" /></svg><span><b>Ejecutar.</b> El sistema, no Claude, corre la herramienta y aplica los controles (permisos, pedidos vistos, montos).</span></li>
+        <li class="legend-observe"><svg class="icon" aria-hidden="true"><use href="#icon-observe" /></svg><span><b>Observar.</b> El resultado vuelve a Claude, que decide de nuevo. Cada repetición es una <b>vuelta</b>.</span></li>
+      </ul>
+    </section>
 
-      <!-- Sitio estático -->
-      <rect class="diagram-node site" x="10" y="35" width="170" height="110" rx="10" />
-      <text class="diagram-title" x="95" y="62">Sitio estático</text>
-      <text class="diagram-label" x="95" y="84">Vercel o servidor local</text>
-      <text class="diagram-label" x="95" y="104">solo entrega archivos</text>
-      <text class="diagram-label" x="95" y="124">no tiene API propia</text>
+    <section class="intro-step" data-step="2">
+      <p>Para conversar en vivo usas <b>tu propia API key</b>. Este sitio no tiene una key propia: el consumo se cobra a <b>tu</b> cuenta. Así viaja:</p>
+      <svg class="intro-diagram" viewBox="0 0 780 300" role="img" aria-labelledby="intro-diagram-title intro-diagram-desc">
+        <title id="intro-diagram-title">A dónde viaja tu API key</title>
+        <desc id="intro-diagram-desc">El sitio estático solo entrega el código a tu navegador. Tu navegador guarda la key en esta pestaña y la manda directo a api.anthropic.com, que devuelve la respuesta. Cualquier otro destino, incluido este mismo sitio, está bloqueado por la política de seguridad (CSP).</desc>
+        <defs>
+          <marker id="arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="diagram-arrow-head" d="M0,0 L10,5 L0,10 z" />
+          </marker>
+          <marker id="blocked-arrow-head" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path class="diagram-arrow-head blocked" d="M0,0 L10,5 L0,10 z" />
+          </marker>
+        </defs>
 
-      <!-- Tu navegador -->
-      <rect class="diagram-node browser" x="290" y="30" width="180" height="120" rx="10" />
-      <text class="diagram-title" x="380" y="56">Tu navegador</text>
-      <text class="diagram-label" x="380" y="74">esta pestaña</text>
-      <text class="diagram-label" x="380" y="100">interfaz + agente</text>
-      <text class="diagram-label" x="380" y="120">tu key en sessionStorage</text>
+        <rect class="diagram-node site" x="10" y="35" width="170" height="110" rx="14" />
+        <text class="diagram-title" x="95" y="62">Sitio estático</text>
+        <text class="diagram-label" x="95" y="84">Vercel o servidor local</text>
+        <text class="diagram-label" x="95" y="104">solo entrega archivos</text>
+        <text class="diagram-label" x="95" y="124">no tiene API propia</text>
 
-      <!-- Anthropic -->
-      <rect class="diagram-node anthropic" x="600" y="35" width="170" height="110" rx="10" />
-      <text class="diagram-title" x="685" y="62">api.anthropic.com</text>
-      <text class="diagram-label" x="685" y="84">la API de Claude</text>
-      <text class="diagram-label" x="685" y="104">cobra a tu cuenta</text>
+        <rect class="diagram-node browser" x="290" y="30" width="180" height="120" rx="14" />
+        <text class="diagram-title" x="380" y="56">Tu navegador</text>
+        <text class="diagram-label" x="380" y="74">esta pestaña</text>
+        <text class="diagram-label" x="380" y="100">interfaz + agente</text>
+        <text class="diagram-label" x="380" y="120">tu key en sessionStorage</text>
 
-      <!-- Otro destino (bloqueado) -->
-      <rect class="diagram-node blocked" x="270" y="215" width="220" height="75" rx="10" />
-      <text class="diagram-title" x="380" y="240">Cualquier otro destino</text>
-      <text class="diagram-label" x="380" y="259">incluido este mismo sitio</text>
-      <text class="diagram-label blocked" x="380" y="278">bloqueado por la CSP</text>
+        <rect class="diagram-node anthropic" x="600" y="35" width="170" height="110" rx="14" />
+        <text class="diagram-title" x="685" y="62">api.anthropic.com</text>
+        <text class="diagram-label" x="685" y="84">la API de Claude</text>
+        <text class="diagram-label" x="685" y="104">cobra a tu cuenta</text>
 
-      <!-- Flechas -->
-      <line class="diagram-arrow" x1="180" y1="70" x2="288" y2="70" marker-end="url(#arrow-head)" />
-      <text class="diagram-arrow-label" x="234" y="62">① el código</text>
-      <text class="diagram-arrow-label" x="234" y="86">sin key</text>
+        <rect class="diagram-node blocked" x="270" y="215" width="220" height="75" rx="14" />
+        <text class="diagram-title" x="380" y="240">Cualquier otro destino</text>
+        <text class="diagram-label" x="380" y="259">incluido este mismo sitio</text>
+        <text class="diagram-label blocked" x="380" y="278">bloqueado por la CSP</text>
 
-      <line class="diagram-arrow" x1="470" y1="70" x2="598" y2="70" marker-end="url(#arrow-head)" />
-      <text class="diagram-arrow-label" x="535" y="62">② key + mensaje</text>
-      <text class="diagram-arrow-label" x="535" y="86">directo, HTTPS</text>
+        <g class="diagram-flow flow-one">
+          <line class="diagram-arrow" x1="180" y1="70" x2="288" y2="70" marker-end="url(#arrow-head)" />
+          <text class="diagram-arrow-label" x="234" y="62">① el código</text>
+          <text class="diagram-arrow-label" x="234" y="86">sin key</text>
+        </g>
+        <g class="diagram-flow flow-two">
+          <line class="diagram-arrow" x1="470" y1="70" x2="598" y2="70" marker-end="url(#arrow-head)" />
+          <text class="diagram-arrow-label" x="535" y="62">② key + mensaje</text>
+          <text class="diagram-arrow-label" x="535" y="86">directo, HTTPS</text>
+        </g>
+        <g class="diagram-flow flow-three">
+          <line class="diagram-arrow" x1="600" y1="115" x2="472" y2="115" marker-end="url(#arrow-head)" />
+          <text class="diagram-arrow-label" x="535" y="132">③ respuesta</text>
+        </g>
+        <g class="diagram-flow flow-blocked">
+          <line class="diagram-arrow blocked" x1="380" y1="150" x2="380" y2="213" marker-end="url(#blocked-arrow-head)" />
+          <circle class="diagram-cross" cx="380" cy="181" r="10" />
+          <text class="diagram-cross-mark" x="380" y="186">✗</text>
+          <text class="diagram-arrow-label start" x="398" y="186">tu key, a otro lado</text>
+        </g>
+      </svg>
+      <ul class="intro-points">
+        <li><b>Se queda en esta pestaña</b> (<code>sessionStorage</code>): se borra al cerrarla o al pulsar <b>Olvidar</b>.</li>
+        <li><b>Viaja directo a Anthropic</b>, solo a <code>api.anthropic.com</code> y solo cuando envías un mensaje.</li>
+        <li><b>Este sitio no puede recibirla:</b> es estático y su CSP bloquea cualquier otro envío, incluso a sí mismo. Compruébalo en F12 → <b>Red</b>.</li>
+        <li><b>Lo que no controlamos:</b> extensiones del navegador que leen páginas. Usa una key de corta duración y con límite de gasto.</li>
+      </ul>
+      <p class="note" id="intro-source"></p>
+    </section>
 
-      <line class="diagram-arrow" x1="600" y1="115" x2="472" y2="115" marker-end="url(#arrow-head)" />
-      <text class="diagram-arrow-label" x="535" y="132">③ respuesta</text>
-
-      <line class="diagram-arrow blocked" x1="380" y1="150" x2="380" y2="213" marker-end="url(#blocked-arrow-head)" />
-      <circle class="diagram-cross" cx="380" cy="181" r="10" />
-      <text class="diagram-cross-mark" x="380" y="186">✗</text>
-      <text class="diagram-arrow-label start" x="398" y="186">tu key, a otro lado</text>
-    </svg>
-
-    <h3>Por qué es seguro</h3>
-    <ul class="intro-points">
-      <li><b>Tu key se queda en esta pestaña</b> (<code>sessionStorage</code>): se borra al cerrarla o al pulsar <b>Olvidar</b>. Nunca va a <code>localStorage</code>.</li>
-      <li><b>Viaja directo a Anthropic:</b> tu navegador la manda solo a <code>api.anthropic.com</code>, y solo cuando envías un mensaje.</li>
-      <li><b>Este sitio no puede recibirla:</b> es estático, no tiene servidor ni API. Además, su política de seguridad (CSP) solo permite conectarse a <code>api.anthropic.com</code>: el navegador bloquea cualquier otro envío, incluso a este mismo sitio.</li>
-      <li><b>Compruébalo tú:</b> abre las herramientas de desarrollo (F12) → <b>Red</b> y envía un mensaje. La única petición con tu key va a <code>api.anthropic.com/v1/messages</code>.</li>
-      <li><b>Lo que no controlamos:</b> extensiones del navegador con permiso para leer páginas. Usa una key de corta duración y con límite de gasto (en el panel de la key explicamos cómo).</li>
-    </ul>
-    <p class="note" id="intro-source"></p>
+    <section class="intro-step" data-step="3">
+      <p>Dos formas de empezar. Puedes cambiar de idea cuando quieras: <b>Ejemplos</b> y tu <b>API key</b> están siempre arriba a la derecha.</p>
+      <div class="choice-grid">
+        <button type="button" class="choice" id="intro-replay-button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-examples" /></svg>
+          <b>Ver un ejemplo grabado</b>
+          <span>Sin key ni costo. Recorre un caso paso a paso, con narración.</span>
+        </button>
+        <button type="button" class="choice" id="intro-accept-button">
+          <svg class="icon" aria-hidden="true"><use href="#icon-key" /></svg>
+          <b>Poner mi API key</b>
+          <span>Para conversar en vivo con el agente y probar tus propios mensajes.</span>
+        </button>
+      </div>
+    </section>
 
     <div class="intro-actions">
-      <button id="intro-close-button" type="button">Cerrar</button>
-      <button id="intro-accept-button" type="button" class="primary">Entendido, poner mi API key</button>
+      <button id="intro-close-button" type="button" class="button ghost">Saltar</button>
+      <span class="spacer"></span>
+      <button id="intro-back-button" type="button" class="button secondary">Atrás</button>
+      <button id="intro-next-button" type="button" class="button primary">Siguiente</button>
     </div>
   </dialog>
 

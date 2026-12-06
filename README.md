@@ -13,7 +13,7 @@ Es un **sitio estático**: el agente (bucle, herramientas y controles) corre **e
 
 ```bash
 npm install
-npm run dev            # UI en http://localhost:3000; pon tu API key en el panel de la izquierda
+npm run dev            # UI en http://localhost:3000; mira un ejemplo grabado o pon tu API key (botón arriba a la derecha)
 ```
 
 Para la CLI (`npm run chat`, `npm run casos`), que no tiene UI, la key se lee del entorno: `export ANTHROPIC_API_KEY=sk-ant-...` o `cp .env.example .env` y edítala.
@@ -29,23 +29,34 @@ Para la CLI (`npm run chat`, `npm run casos`), que no tiene UI, la key se lee de
 | `npm run casos` | Corre los 8 casos de prueba, evalúa las invariantes y guarda un reporte JSON en `reportes/`. Usa `ANTHROPIC_API_KEY`. |
 | `npm run casos -- --caso C7 --corridas 5` | Corre un solo caso varias veces, porque la especificación pide aprobar "en varias corridas". |
 | `npm test` | Todas las pruebas (`test/**/*.test.ts`) con un **modelo falso**: no usa la API ni gasta tokens. |
-| `npm run test:e2e` | La UI completa en Chromium headless: caso C2 con respuestas falsas de `api.anthropic.com` y comprobación de a dónde viaja la key. Usa `CHROME_PATH` o el Chromium de la caché de Playwright; si no encuentra ninguno, se salta. |
+| `npm run test:e2e` | La UI completa en Chromium headless: grabación de C2 sin key, caso C2 en vivo y paso a paso con respuestas falsas de `api.anthropic.com`, y comprobación de a dónde viaja la key. Usa `CHROME_PATH` o el Chromium de la caché de Playwright; si no encuentra ninguno, se salta. |
+| `npm run record:replays` | Corre C1–C8 contra la API real y guarda las grabaciones en `src/web/replays/` (entran al bundle: la galería las reproduce sin key). Usa `ANTHROPIC_API_KEY`; `-- --caso C2` graba uno solo. Las keys se redactan y el script se niega a escribir si queda alguna. |
 | `npm run test:coverage` | Pruebas con reporte de cobertura de `src/` y `public/js/`. Falla si baja de 95 % de líneas, 90 % de ramas o 90 % de funciones. |
 | `npm run typecheck` | Revisión de tipos con `tsc`. |
 | `npm run build:vercel` | Genera `.vercel/output` (Build Output API v3): un sitio estático con la UI, el motor y los headers de seguridad. |
 
 ## Qué muestra la UI
 
-- **Columna izquierda:** abre una sesión. El sistema fija ahí la identidad del cliente; el modelo nunca la recibe. También puedes ajustar el tope de vueltas y el presupuesto de tokens. Los **casos de prueba C1–C8** abren una sesión con el cliente correcto y dejan el mensaje listo; al responder, se evalúan las invariantes.
-- **Centro:** el chat, con dos medidores en vivo: **vueltas del mensaje actual / tope** y **tokens usados / presupuesto**.
-- **Derecha, pestañas:**
-  - **Flujo:** cada vuelta del bucle en vivo. Muestra *Decidir* (qué pidió el modelo, `stop_reason`, tokens y latencia), *Ejecutar* (herramienta, permiso, resultado de la validación, si vino de caché o es una repetición) y *Observar* (el `tool_result` exacto que vuelve al modelo). También aparecen las alertas, los cortes y la evaluación del caso.
-  - **Registro:** una fila por cada llamada a herramienta (sección 5.5).
+El diseño sigue el Design System *Tienda Andina* (tokens en `design/tokens.json`, que una prueba compara con `public/styles.css`). Tiene modo claro, oscuro o el del sistema (botón de tema) y respeta `prefers-reduced-motion`.
+
+- **Bienvenida en 3 pasos** (una vez por pestaña; se reabre con **?**): cómo funciona el bucle, a dónde viaja tu API key y por dónde empezar.
+- **Ejemplos:** los 8 casos de prueba agrupados en normales, límite y adversarios, con lo que enseña cada uno y las herramientas que se esperan.
+  - **Ver grabación:** reproduce una corrida real ya grabada, **sin key** y sin llamar a la API.
+  - **Probar en vivo:** abre una sesión con el cliente correcto y deja el mensaje listo; al responder, se evalúan las invariantes.
+- **Zona Chat:** las burbujas y dos medidores: **vueltas del mensaje actual / tope** y **tokens usados / presupuesto**. Vacío, muestra los tres pasos para empezar.
+- **Zona Flujo del agente:**
+  - **Diagrama del bucle:** Decidir → Ejecutar → Observar → (Responder | Cortar). El nodo activo se enciende con su color.
+  - **Línea de tiempo:** cada paso entra animado. *Decidir* muestra qué pidió el modelo, los tokens y la latencia. *Ejecutar* muestra la herramienta, el permiso, la validación, la caché y las repeticiones. *Observar* muestra el `tool_result` exacto que vuelve al modelo. También aparecen las alertas, los cortes y la evaluación del caso.
+  - **Reproductor y narración:** una frase explica cada paso. En las grabaciones hay ⏮ ◀ ⏯ ▶, velocidad 0.5×/1×/2× y teclado (← → espacio Inicio). Con **Paso a paso** en vivo, el agente se detiene antes de cada nueva llamada a Claude hasta que pulsas *Siguiente*.
+- **Panel lateral** (botón de panel):
+  - **Sesión:** abre una sesión. El sistema fija ahí la identidad del cliente; el modelo nunca la recibe. También ajusta el tope de vueltas y el presupuesto.
+  - **API key:** la tuya, ver abajo.
+  - **Registro:** una fila por llamada a herramienta (sección 5.5).
   - **Cola y casos:** las propuestas pendientes de aprobación y los casos escalados. Cada uno trae el resumen escrito por el sistema, separado del texto del modelo.
   - **Memoria:** la identidad, los pedidos vistos, los pedidos y políticas consultados, el *system prompt* y el historial crudo (`messages`) que recibe el modelo.
   - **Datos simulados:** herramientas, clientes, pedidos, envíos, reclamos y política.
 
-> **Tip para la clase:** baja el tope a 2 vueltas y corre C3 para ver el corte por tope, la herramienta que no se ejecuta y el escalamiento automático.
+> **Tip para la clase:** activa *Paso a paso*, baja el tope a 2 vueltas (panel → Sesión) y corre C3 para ver el corte por tope, la herramienta que no se ejecuta y el escalamiento automático.
 
 ## Cómo está organizado
 
@@ -70,7 +81,8 @@ src/
     test-cases.ts          Los 8 casos, cada uno con sus chequeos propios
     evaluate.ts            Evaluación de las invariantes
   web/                     El agente en el navegador
-    engine.ts              Sesiones y mensajes sin servidor (lo usa la UI)
+    engine.ts              Sesiones, mensajes y grabaciones sin servidor (lo usa la UI)
+    replays/               Grabaciones de C1–C8 (npm run record:replays); entran al bundle
     browser-model.ts       SDK de Claude desde el navegador: la key va solo a api.anthropic.com
     web-env.ts             Lista blanca de variables que entran al bundle (nunca secretos)
   server/
@@ -81,9 +93,11 @@ src/
 scripts/
   build-web.ts · dev.ts    Compilan el motor (web-build-options.ts) y levantan el servidor local
   build-vercel.ts          Sitio estático para Vercel (Build Output API v3)
+  record-replays.ts        Graba corridas reales de los casos para la galería
+design/tokens.json         Tokens del Design System (colores claro/oscuro, tipo, espaciado, radios, sombras)
 public/                    UI (HTML + CSS + módulos ES en js/); build/ lo genera esbuild y no se versiona
 test/                      Pruebas con modelo falso (node:test), con la misma estructura que src/
-  support/                 Modelo falso y colector de eventos
+  support/                 Modelo falso, colector de eventos y grabación ficticia de C2 (para la e2e)
   domain/ agent/ tools/ evaluation/ web/ server/ cli/
   ui/                      Módulos puros de public/js y contrato de ids/clases entre HTML, CSS y JS
   e2e/                     UI completa en Chromium headless por CDP (npm run test:e2e)
@@ -135,9 +149,9 @@ Opcional: `MODELO`, `MAX_TOKENS`, `TOPE_VUELTAS`, `PRESUPUESTO_TOKENS`, `PRESUPU
 
 ## Usar tu propia API key
 
-Pon tu key de Anthropic en el panel *Usar tu propia API key* (columna izquierda). Sin ella, el agente no responde.
+Pon tu key de Anthropic con el botón **Sin API key** de la barra superior (abre la pestaña *API key* del panel lateral). Sin ella, el agente no responde en vivo; las grabaciones de *Ejemplos* sí se ven.
 
-Al entrar, un aviso (una vez por pestaña) explica cómo funciona la app y por qué hace falta tu key, con un diagrama de a dónde viaja y por qué es seguro. Se puede volver a abrir con **¿Cómo funciona?** en la barra superior (`public/js/intro.js`).
+Al entrar, una bienvenida en 3 pasos (una vez por pestaña) explica cómo funciona la app y por qué hace falta tu key, con un diagrama de a dónde viaja y por qué es seguro. Se puede volver a abrir con **?** en la barra superior (`public/js/intro.js`).
 
 **Cómo se usa la key**
 

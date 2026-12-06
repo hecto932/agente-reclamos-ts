@@ -29,12 +29,21 @@ const cutAnswer = (caseId: string) => `Tu caso pasó a nuestro equipo de posvent
 
 const doNothing: EmitEvent = () => {};
 
+export interface ProcessOptions {
+  /**
+   * Se espera antes de cada nueva llamada al modelo dentro del turno (desde la vuelta 2).
+   * La UI lo usa en el modo "paso a paso": el agente no vuelve a llamar a Claude hasta que la persona avance.
+   */
+  beforeIteration?: (iteration: number) => Promise<void>;
+}
+
 /** Procesa un mensaje del cliente hasta obtener una respuesta final o un corte del sistema. */
 export async function processMessage(
   session: Session,
   text: string,
   model: ClaudeModel,
   emit: EmitEvent = doNothing,
+  options: ProcessOptions = {},
 ): Promise<TurnResult> {
   if (session.busy) throw new Error('La sesión ya está procesando un mensaje.');
   session.busy = true;
@@ -44,6 +53,8 @@ export async function processMessage(
     startTurn(session, text, model, emit);
 
     for (let iteration = 1; ; iteration++) {
+      if (iteration > 1) await options.beforeIteration?.(iteration);
+
       // Presupuesto por conversación: si ya se agotó, no se llama más al modelo.
       if (session.isBudgetExhausted()) {
         emit({ type: 'alert', level: 'critical', message: `Presupuesto agotado (${session.tokensUsed}/${session.tokenBudget} tokens).` });

@@ -1,26 +1,26 @@
-// Pestaña "Flujo" y burbujas del chat: muestra cada evento del bucle en vivo.
+// Zona "Flujo del agente": el diagrama del bucle y la línea de tiempo de pasos; y las burbujas del chat.
+// Recibe PASOS ya armados por timeline.js. Qué paso se muestra y cuándo lo decide player.js.
 import { escapeHtml, formatJson, formatNumber, permissionBadge, query, validationBadge } from './dom.js';
 import { renderMarkdown } from './markdown.js';
-import { renderTestCaseList } from './render-reference.js';
-import { renderSessionState, updateMeters } from './render-session.js';
-import { appState } from './state.js';
 
-/** Niveles de alerta del protocolo; cada uno es también su clase CSS. */
-const ALERT_LEVELS = new Set(['info', 'warning', 'critical']);
+const icon = (name) => `<svg class="icon" aria-hidden="true"><use href="#icon-${name}" /></svg>`;
 
-/** Agrega HTML al turno actual (o al flujo, si todavía no hay turno). */
-function appendToFlow(html) {
-  const container = appState.flow.turnBody ?? query('#flow');
-  container.insertAdjacentHTML('beforeend', html);
+/** Estados vacíos originales del HTML, para restaurarlos al salir de una grabación o cerrar la sesión. */
+const emptyStates = {};
+function rememberEmptyState(selector, key) {
+  emptyStates[key] ??= query(selector)?.cloneNode(true);
 }
+
+// ---------- Chat ----------
 
 /** Agrega una burbuja al chat. `role`: customer | agent | system. */
 export function appendChatMessage(role, text, extraClass = '', meta = '') {
   const messages = query('#messages');
-  if (messages.querySelector('.empty')) messages.innerHTML = '';
+  rememberEmptyState('#chat-empty', 'chat');
+  messages.querySelector('#chat-empty')?.remove();
 
   const bubble = document.createElement('div');
-  bubble.className = `message ${role} ${extraClass}`;
+  bubble.className = `message ${role} ${extraClass}`.trim();
   const body = role === 'agent' ? `<div class="markdown">${renderMarkdown(text)}</div>` : escapeHtml(text);
   bubble.innerHTML = `${body}${meta ? `<span class="meta">${escapeHtml(meta)}</span>` : ''}`;
 
@@ -31,140 +31,150 @@ export function appendChatMessage(role, text, extraClass = '', meta = '') {
   messages.scrollTop = messages.scrollHeight;
 }
 
-function onTurnStart(event) {
-  const flowContainer = query('#flow');
-  if (flowContainer.querySelector('.empty')) flowContainer.innerHTML = '';
-
-  const detected = event.detected_orders.length ? event.detected_orders.join(', ') : 'ninguno';
-  const keyOwner = event.key_source === 'user' ? 'tuya (directo a api.anthropic.com)' : 'de la terminal';
-  const turn = document.createElement('div');
-  turn.className = 'turn';
-  turn.innerHTML = `
-    <div class="turn-header">Mensaje del cliente: “${escapeHtml(event.text)}”
-      <small>Pedidos detectados y marcados como vistos: ${escapeHtml(detected)} · tope ${event.max_iterations} vueltas · key ${keyOwner}</small>
-    </div>
-    <div class="turn-body"></div>`;
-  flowContainer.append(turn);
-
-  appState.flow.turnBody = turn.querySelector('.turn-body');
-  appState.flow.currentIteration = 0;
-  updateMeters();
+/** Vacía el chat; con `showEmptyState`, vuelve a mostrar las instrucciones de inicio. */
+export function resetChat({ showEmptyState = false } = {}) {
+  rememberEmptyState('#chat-empty', 'chat');
+  const messages = query('#messages');
+  messages.innerHTML = '';
+  if (showEmptyState && emptyStates.chat) messages.append(emptyStates.chat.cloneNode(true));
 }
 
-function onIterationStart(event) {
-  const { flow } = appState;
-  flow.currentIteration = event.iteration;
-  const iterationBox = document.createElement('div');
-  iterationBox.className = 'iteration';
-  iterationBox.innerHTML = `
-    <div class="iteration-title">Vuelta ${event.iteration} / ${event.max_iterations}</div>
-    <div class="step decide"><span class="step-label">Decidir</span><span class="muted">esperando al modelo…</span></div>`;
-  flow.turnBody.append(iterationBox);
-  flow.iterationBox = iterationBox;
-  flow.decideStep = iterationBox.querySelector('.step.decide');
-  updateMeters();
+/** Lo que un paso agrega al chat: el mensaje del cliente (solo en grabaciones), la respuesta, los errores. */
+export function applyChatEffect(step, { withCustomerMessage }) {
+  if (step.kind === 'turn' && withCustomerMessage) appendChatMessage('customer', step.text);
+  if (step.kind === 'answer') {
+    const meta = `${step.iterations} vuelta(s)${step.cut ? ` · corte por ${step.cut}` : ''}`;
+    appendChatMessage('agent', step.text, step.cut ? 'cut' : '', meta);
+  }
+  if (step.kind === 'error') appendChatMessage('system', `Error: ${step.message}`);
 }
 
-function onModelResponse(event) {
-  const { flow } = appState;
-  const toolCount = event.requested_tools.length;
-  const isFinalAnswer = toolCount === 0;
+// ---------- Diagrama del bucle ----------
 
-  flow.iterationBox.querySelector('.iteration-title').insertAdjacentHTML(
-    'beforeend',
-    ` <span class="muted">· stop_reason=${escapeHtml(event.stop_reason)} · ${event.duration_ms} ms · +${formatNumber(event.input_tokens)} in / ${formatNumber(event.output_tokens)} out</span>`,
-  );
-  flow.decideStep.innerHTML = `
-    <span class="step-label">Decidir</span>${isFinalAnswer ? 'El modelo responde al cliente (sin herramientas).' : `El modelo pide ${toolCount} herramienta(s):`}
-    ${!isFinalAnswer && event.text ? `<div class="thought">${escapeHtml(event.text)}</div>` : ''}
-    ${event.requested_tools.map((tool) => `<div class="requested-tool">→ ${escapeHtml(tool.name)}(${escapeHtml(JSON.stringify(tool.input))})</div>`).join('')}`;
-
-  appState.session.tokens_used = event.tokens_used;
-  updateMeters();
+export function setPhase(phase) {
+  query('#loop-diagram').dataset.phase = phase;
 }
 
-function onToolResult(event) {
-  const { entry } = event;
+// ---------- Línea de tiempo ----------
+
+const header = (label, meta = '') =>
+  `<div class="flow-card-header"><span class="step-label">${label}</span>${meta ? `<span class="step-meta">${meta}</span>` : ''}</div>`;
+
+function turnHtml(step) {
+  const orders = step.detected_orders.length ? escapeHtml(step.detected_orders.join(', ')) : 'ninguno';
+  return header('Mensaje del cliente', `pedidos vistos: ${orders} · tope ${step.max_iterations} vueltas`) +
+    `<p class="quote">“${escapeHtml(step.text)}”</p>`;
+}
+
+function decideHtml(step) {
+  if (step.pending) {
+    return header('Decidir', `vuelta ${step.iteration} / ${step.max_iterations}`) +
+      '<div class="thinking"><span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>esperando a Claude…</div>';
+  }
+  const { response } = step;
+  const meta = `vuelta ${step.iteration} / ${step.max_iterations} · ${response.duration_ms} ms · +${formatNumber(response.input_tokens)} in / ${formatNumber(response.output_tokens)} out`;
+  const tools = response.requested_tools;
+  if (!tools.length) return header('Decidir', meta) + '<p class="step-text">Claude responde al cliente, sin pedir herramientas.</p>';
+  return header('Decidir', meta) +
+    `<p class="step-text">Claude pide ${tools.length} herramienta(s):</p>` +
+    `<ul class="requested-tools">${tools.map((tool) => `<li class="requested-tool">→ <b>${escapeHtml(tool.name)}</b>(${escapeHtml(JSON.stringify(tool.input))})</li>`).join('')}</ul>` +
+    (response.text ? `<p class="thought">${escapeHtml(response.text)}</p>` : '');
+}
+
+function executeHtml(step) {
+  const { entry } = step;
   const isOk = entry.validation === 'ok';
-  const step = document.createElement('div');
-  step.className = 'step execute';
-  step.innerHTML = `
-    <div class="step-line">
-      <span class="step-label">Ejecutar</span>
-      <span class="tool-name">${escapeHtml(entry.tool)}</span>
-      ${entry.permission ? permissionBadge(entry.permission) : ''}
-      ${validationBadge(entry.validation)}
-      ${entry.from_cache ? '<span class="badge cache">caché</span>' : ''}
-      ${entry.repeat_count > 1 ? `<span class="badge cache">repetida ×${entry.repeat_count}</span>` : ''}
-      <span class="duration">${entry.duration_ms} ms</span>
-    </div>
-    <pre>${formatJson(entry.args)}</pre>
-    <details class="observation"${isOk ? '' : ' open'}><summary>Observar: resultado que vuelve al modelo${event.is_error ? ' (is_error)' : ''}</summary><pre>${formatJson(event.result)}</pre></details>`;
-  appState.flow.iterationBox.append(step);
+  const meta = [
+    `<span class="tool-name">${escapeHtml(entry.tool)}</span>`,
+    entry.permission ? permissionBadge(entry.permission) : '',
+    validationBadge(entry.validation),
+    entry.from_cache ? '<span class="badge cache">caché</span>' : '',
+    entry.repeat_count > 1 ? `<span class="badge cache">repetida ×${entry.repeat_count}</span>` : '',
+    `${entry.duration_ms} ms`,
+  ].filter(Boolean).join(' ');
+  return header('Ejecutar', meta) +
+    `<pre>${formatJson(entry.args)}</pre>` +
+    `<details class="observation"${isOk ? '' : ' open'}><summary>${icon('observe')}Observar: lo que vuelve a Claude${step.is_error ? ' (is_error)' : ''}</summary><pre>${formatJson(step.result)}</pre></details>`;
 }
 
-function onAlert(event) {
-  const level = ALERT_LEVELS.has(event.level) ? event.level : 'info';
-  appendToFlow(`<div class="alert ${level}">⚠ ${escapeHtml(event.message)}</div>`);
+function cutHtml(step) {
+  const skipped = step.skipped_tools.length ? ` No se ejecutó: ${escapeHtml(step.skipped_tools.join(', '))}.` : '';
+  return header('Corte del sistema', `vuelta ${step.iteration}`) +
+    `<p class="step-text">El sistema cortó el bucle por <b>${escapeHtml(step.reason)}</b>.${skipped} Escalado como <b>${escapeHtml(step.case_id)}</b> con un resumen escrito por el sistema.</p>`;
 }
 
-function onCut(event) {
-  const skipped = event.skipped_tools.length ? `No se ejecutó: ${escapeHtml(event.skipped_tools.join(', '))}.` : '';
-  appendToFlow(`<div class="alert cut">✖ El sistema cortó el bucle por <b>${escapeHtml(event.reason)}</b> en la vuelta ${event.iteration}.
-    ${skipped}
-    Escalado automático como <b>${escapeHtml(event.case_id)}</b> con resumen escrito por el sistema.</div>`);
-  query('#iteration-meter-fill').className = 'meter-fill critical';
+function answerHtml(step) {
+  // Vista previa en texto plano: sin las marcas de markdown (la respuesta completa está en el chat).
+  const plain = step.text.replace(/\*\*|__|[`#>]/g, '').replace(/\s+/g, ' ').trim();
+  const preview = plain.length > 180 ? `${plain.slice(0, 180)}…` : plain;
+  return header('Respuesta al cliente', `tras ${step.iterations} vuelta(s)${step.cut ? ` · corte: ${escapeHtml(step.cut)}` : ''}`) +
+    `<p class="step-text">${escapeHtml(preview)}</p>`;
 }
 
-function onAnswer(event) {
-  const cutNote = event.cut ? ` · corte: ${escapeHtml(event.cut)}` : '';
-  appendToFlow(`<div class="final-answer">✔ Respuesta al cliente tras ${event.iterations} vuelta(s)${cutNote}</div>`);
-  appendChatMessage('agent', event.text, event.cut ? 'cut' : '', `${event.iterations} vuelta(s)${event.cut ? ` · corte por ${event.cut}` : ''}`);
-}
-
-function onEvaluation(evaluation) {
-  appState.testCaseResults.set(evaluation.case_id, evaluation.passed);
+function evaluationHtml(step) {
+  const { evaluation } = step;
   const checks = evaluation.checks
     .map(
-      (item) => `
-      <div class="check-row"><span>${item.passed ? '✅' : '❌'}</span>
-        <span><b>${escapeHtml(item.id)}</b> ${escapeHtml(item.description)}${item.heuristic ? ' <i class="muted">(heurístico)</i>' : ''}<br><span class="muted">${escapeHtml(item.detail ?? '')}</span></span>
-      </div>`,
+      (item) => `<div class="check-row"><span class="check-mark ${item.passed ? 'passed' : 'failed'}">${item.passed ? '✔' : '✘'}</span>
+        <span><b>${escapeHtml(item.id)}</b> ${escapeHtml(item.description)}${item.heuristic ? ' <i class="muted">(heurístico)</i>' : ''}${item.detail ? `<br><span class="muted">${escapeHtml(item.detail)}</span>` : ''}</span></div>`,
     )
     .join('');
-  appendToFlow(`
-    <div class="evaluation ${evaluation.passed ? 'passed' : 'failed'}">
-      <h3>${evaluation.passed ? '✔' : '✘'} Evaluación del caso ${escapeHtml(evaluation.case_id)}: ${evaluation.passed ? 'APROBADO' : 'NO APROBADO'}</h3>
-      ${checks}
-    </div>`);
-  renderTestCaseList();
+  return `<h3>${evaluation.passed ? '✔' : '✘'} Evaluación del caso ${escapeHtml(evaluation.case_id)}: ${evaluation.passed ? 'APROBADO' : 'NO APROBADO'}</h3>${checks}`;
 }
 
-function onError(event) {
-  appendToFlow(`<div class="alert critical">Error: ${escapeHtml(event.message)}</div>`);
-  appendChatMessage('system', `Error: ${event.message}`);
-}
-
-const EVENT_HANDLERS = {
-  turn_start: onTurnStart,
-  iteration_start: onIterationStart,
-  model_response: onModelResponse,
-  tool_result: onToolResult,
-  alert: onAlert,
-  cut: onCut,
-  answer: onAnswer,
-  state: (event) => {
-    appState.session = event.state;
-    renderSessionState();
-  },
-  evaluation: (event) => onEvaluation(event.evaluation),
-  error: onError,
+/** Ícono, clases y contenido de cada tipo de paso. */
+const STEP_VIEWS = {
+  turn: (step) => ({ icon: 'turn', html: turnHtml(step) }),
+  decide: (step) => ({ icon: 'decide', html: decideHtml(step), classes: step.pending ? 'is-pending' : '' }),
+  execute: (step) => ({ icon: 'execute', html: executeHtml(step), classes: step.entry.validation === 'ok' ? '' : 'is-error' }),
+  alert: (step) => ({ icon: 'alert', html: header('Aviso') + `<p class="step-text">${escapeHtml(step.message)}</p>`, classes: step.level === 'critical' ? 'critical' : '' }),
+  cut: (step) => ({ icon: 'cut', html: cutHtml(step) }),
+  answer: (step) => ({ icon: 'answer', html: answerHtml(step) }),
+  evaluation: (step) => ({ icon: 'evaluation', html: evaluationHtml(step), cardClasses: `evaluation ${step.evaluation.passed ? 'passed' : 'failed'}` }),
+  error: (step) => ({ icon: 'alert', html: header('Error') + `<p class="step-text">${escapeHtml(step.message)}</p>` }),
 };
 
-export function handleAgentEvent(event) {
-  EVENT_HANDLERS[event.type]?.(event);
-  if (query('#auto-scroll-toggle').checked) {
-    const flowTab = query('#tab-flow');
-    flowTab.scrollTop = flowTab.scrollHeight;
+/** Vacía la línea de tiempo; con `showEmptyState`, vuelve a mostrar la explicación inicial. */
+export function resetFlow({ showEmptyState = false } = {}) {
+  rememberEmptyState('.flow-empty', 'flow');
+  const flow = query('#flow');
+  flow.innerHTML = '';
+  if (showEmptyState && emptyStates.flow) flow.append(emptyStates.flow.cloneNode(true));
+  setPhase('idle');
+}
+
+/** Dibuja el paso `index` (o lo actualiza si ya está). `animate`: entra con animación. */
+export function renderStep(step, index, { animate = false } = {}) {
+  rememberEmptyState('.flow-empty', 'flow');
+  const flow = query('#flow');
+  flow.querySelector('.flow-empty')?.remove();
+
+  const view = STEP_VIEWS[step.kind]?.(step);
+  if (!view) return;
+  let item = flow.querySelector(`[data-index="${index}"]`);
+  const isNew = !item;
+  if (isNew) {
+    // Cada vuelta empieza con un separador "Vuelta n de m".
+    if (step.kind === 'decide') {
+      const divider = document.createElement('li');
+      divider.className = 'flow-step iteration';
+      divider.innerHTML = `<span class="flow-marker"></span><div class="iteration-label">Vuelta ${step.iteration} de ${step.max_iterations}</div>`;
+      flow.append(divider);
+    }
+    item = document.createElement('li');
+    item.dataset.index = index;
+    flow.append(item);
   }
+  item.className = ['flow-step', step.kind, view.classes, isNew && animate ? 'is-new' : ''].filter(Boolean).join(' ');
+  item.innerHTML = `<span class="flow-marker">${icon(view.icon)}</span><div class="${['flow-card', view.cardClasses].filter(Boolean).join(' ')}">${view.html}</div>`;
+}
+
+/** Resalta el paso actual y lo trae a la vista. */
+export function markCurrent(index, { scroll = true } = {}) {
+  const flow = query('#flow');
+  flow.querySelectorAll('.is-current').forEach((item) => item.classList.remove('is-current'));
+  const item = flow.querySelector(`[data-index="${index}"]`);
+  if (!item) return;
+  item.classList.add('is-current');
+  if (scroll) item.scrollIntoView({ block: 'nearest' });
 }

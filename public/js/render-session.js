@@ -106,12 +106,22 @@ function renderMemory(session) {
     <div class="block"><h3>Políticas consultadas</h3>${chipList(session.consulted_policies)}</div>
     <div class="block"><h3>System prompt</h3><pre>${escapeHtml(appState.systemPrompt)}</pre></div>
     <div class="block"><h3>Historial que recibe el modelo</h3>
-      <button class="primary" id="load-history-button">Cargar historial (messages)</button><div id="history"></div></div>`;
+      <button class="button secondary small" id="load-history-button">Cargar historial (messages)</button><div id="history"></div></div>`;
 
   query('#load-history-button').onclick = () => {
-    const history = engine.getHistory(session.session_id);
+    // En una grabación, el historial viene guardado con ella; en vivo, del motor.
+    const history = appState.replay ? appState.replay.history : engine.getHistory(session.session_id);
     query('#history').innerHTML = `<pre>${formatJson(history)}</pre>`;
   };
+}
+
+/** Vuelve las pestañas del panel a su estado sin sesión. */
+export function resetSessionViews() {
+  resetLogView();
+  query('#log-count').textContent = '0';
+  query('#queue-count').textContent = '0';
+  query('#queue').innerHTML = '';
+  query('#memory').innerHTML = '<p class="note">Abre una sesión o una grabación para ver su memoria.</p>';
 }
 
 export function renderSessionState() {

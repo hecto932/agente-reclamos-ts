@@ -173,3 +173,27 @@ test('una sesión ocupada rechaza un segundo mensaje simultáneo', async () => {
   await first;
   assert.equal(session.busy, false);
 });
+
+test('beforeIteration: el bucle espera antes de cada nueva llamada al modelo (modo paso a paso)', async () => {
+  const session = new Session('CLI-001');
+  const model = scriptedModel([lookUpOrder('TA-1001'), lookUpOrder('TA-1001'), fakeTextResponse('Listo.')]);
+  const waits: number[] = [];
+  let release: () => void = () => {};
+  const turnPromise = processMessage(session, 'Mi pedido TA-1001', model, undefined, {
+    beforeIteration: (iteration) => {
+      waits.push(iteration);
+      return new Promise<void>((resolve) => (release = resolve));
+    },
+  });
+
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(waits, [2], 'la vuelta 1 no espera; la 2 sí');
+  assert.equal(model.calls, 1, 'no llama al modelo mientras espera');
+  release();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.deepEqual(waits, [2, 3]);
+  assert.equal(model.calls, 2);
+  release();
+  const turn = await turnPromise;
+  assert.deepEqual(turn, { answer: 'Listo.', iterations: 3, cut: null });
+});

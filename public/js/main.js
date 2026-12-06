@@ -2,16 +2,27 @@
 import { engine } from './agent.js';
 import { bindApiKeyPanel, getUserApiKey, renderApiKeyPanel, renderConfigChips } from './byok.js';
 import { escapeHtml, formatNumber, query } from './dom.js';
+import { bindDrawer, closeDrawer, closeOnBackdropClick, openDrawer } from './drawer.js';
 import { bindIntro, showIntroOnce } from './intro.js';
-import { appendChatMessage, handleAgentEvent } from './render-flow.js';
+import { bindPlayer, exitReplay, handleLiveEvent, liveOptions, onTurnFinished, startLive, startReplay, updateControls } from './player.js';
+import { appendChatMessage, resetChat } from './render-flow.js';
 import { renderMockData, renderTestCaseList } from './render-reference.js';
 import { renderSessionState, resetLogView, updateMeters } from './render-session.js';
 import { appState, resetFlowState } from './state.js';
+import { bindTheme } from './theme.js';
+
+/** Caso que se reproduce cuando la persona pide "un ejemplo" sin elegir cuál. */
+const DEFAULT_REPLAY_CASE = 'C2';
 
 function init() {
   appState.config = engine.getConfig();
   const customers = engine.listCustomers();
-  Object.assign(appState, { customers, testCases: engine.listTestCases(), mockData: engine.getMockData() });
+  Object.assign(appState, {
+    customers,
+    testCases: engine.listTestCases(),
+    mockData: engine.getMockData(),
+    replays: new Map(engine.listReplays().map((replay) => [replay.case_id, replay])),
+  });
   renderConfigChips();
   renderApiKeyPanel();
 
@@ -27,9 +38,10 @@ function init() {
   renderTestCaseList();
   renderMockData();
   updateMeters();
+  updateControls();
 }
 
-// ---------- Sesión ----------
+// ---------- Sesión en vivo ----------
 
 function startSession(customerId, testCase = null) {
   let session;
@@ -41,76 +53,118 @@ function startSession(customerId, testCase = null) {
       test_case_id: testCase?.id,
     });
   } catch (error) {
-    return alert(error.message);
+    appendChatMessage('system', `No se pudo abrir la sesión: ${error.message}`);
+    return;
   }
 
+  exitReplay();
   appState.session = session;
   appState.systemPrompt = session.system_prompt;
   appState.activeTestCase = testCase;
   resetFlowState();
   resetLogView();
+  startLive();
   query('#customer-select').value = customerId;
 
-  query('#messages').innerHTML = '';
-  query('#flow').innerHTML = '';
+  resetChat();
   const caseNote = testCase ? ` Caso ${testCase.id}: ${testCase.name}.` : '';
   appendChatMessage('system', `Sesión ${session.session_id} abierta por el sistema para ${session.customer.nombre} (${session.customer.cliente_id}).${caseNote}`);
-  query('#session-info').innerHTML = `Sesión <b>${escapeHtml(session.session_id)}</b> · ${escapeHtml(session.customer.nombre)} · tope ${session.max_iterations} · ${formatNumber(session.token_budget)} tokens`;
+  if (!getUserApiKey()) appendChatMessage('system', 'Para enviar necesitas tu API key (botón rojo, arriba). Sin key, mira las grabaciones en Ejemplos.');
+  query('#session-info').textContent = `Sesión ${session.session_id} · ${session.customer.nombre} · tope ${session.max_iterations} vueltas · ${formatNumber(session.token_budget)} tokens`;
 
   const input = query('#message-input');
   input.disabled = false;
+  input.placeholder = 'Escribe como el cliente… (Enter envía, Shift+Enter salto de línea)';
   query('#send-button').disabled = false;
   input.value = testCase ? testCase.message : '';
   input.focus();
 
   renderTestCaseList();
   renderSessionState();
+  showView('chat');
 }
-
-// ---------- Envío y streaming ----------
 
 function showTypingIndicator() {
   const indicator = document.createElement('div');
   indicator.className = 'typing';
-  indicator.textContent = 'el agente está trabajando';
+  indicator.innerHTML = '<span class="typing-dots" aria-hidden="true"><i></i><i></i><i></i></span>el agente está trabajando';
   query('#messages').append(indicator);
   return indicator;
 }
 
 async function sendMessage(text) {
-  if (!appState.session || appState.isSending || !text.trim()) return;
+  if (!appState.session || appState.replay || appState.isSending || !text.trim()) return;
   appState.isSending = true;
   query('#send-button').disabled = true;
   query('#message-input').value = '';
   appendChatMessage('customer', text);
   const typingIndicator = showTypingIndicator();
+  updateControls();
 
   try {
     const userApiKey = getUserApiKey();
-    if (!userApiKey) query('#key-panel').open = true;
+    if (!userApiKey) openDrawer('key');
     // El motor llama a api.anthropic.com desde esta pestaña; la key no pasa por ningún otro servidor.
-    await engine.sendMessage(appState.session.session_id, text, userApiKey, handleAgentEvent);
+    await engine.sendMessage(appState.session.session_id, text, userApiKey, handleLiveEvent, liveOptions());
   } catch (error) {
-    handleAgentEvent({ type: 'error', message: error.message });
+    handleLiveEvent({ type: 'error', message: error.message });
   } finally {
     typingIndicator.remove();
     appState.isSending = false;
     query('#send-button').disabled = false;
-    query('#message-input').focus();
+    onTurnFinished();
+    if (!query('#drawer').open) query('#message-input').focus();
   }
+}
+
+// ---------- Ejemplos ----------
+
+const openExamples = () => query('#examples-dialog').showModal();
+
+function playReplay(caseId) {
+  query('#examples-dialog').close();
+  if (!startReplay(caseId)) return openExamples();
+  showView('flow');
+}
+
+function tryLive(caseId) {
+  const testCase = appState.testCases.find((candidate) => candidate.id === caseId);
+  if (!testCase || appState.isSending) return;
+  query('#examples-dialog').close();
+  startSession(testCase.customer_id, testCase);
+}
+
+// ---------- Zonas en pantallas angostas ----------
+
+function showView(view) {
+  query('#workspace').dataset.view = view;
+  for (const button of document.querySelectorAll('.view-switch [data-view]')) {
+    button.setAttribute('aria-selected', String(button.dataset.view === view));
+  }
+  if (view === 'flow') query('#flow-unseen').hidden = true;
 }
 
 // ---------- Controles de la UI ----------
 
 function bindControls() {
-  query('#new-session-button').onclick = () => startSession(query('#customer-select').value);
+  query('#new-session-button').onclick = () => {
+    closeDrawer();
+    startSession(query('#customer-select').value);
+  };
 
   query('#test-case-list').onclick = (event) => {
-    const button = event.target.closest('[data-test-case]');
-    if (!button || appState.isSending) return;
-    const testCase = appState.testCases.find((candidate) => candidate.id === button.dataset.testCase);
-    if (testCase) startSession(testCase.customer_id, testCase);
+    const button = event.target.closest('button[data-action]');
+    if (!button) return;
+    if (button.dataset.action === 'replay') playReplay(button.dataset.case);
+    if (button.dataset.action === 'live') tryLive(button.dataset.case);
   };
+
+  // Botones de los estados vacíos (pueden aparecer más de una vez).
+  document.addEventListener('click', (event) => {
+    const action = event.target.closest('[data-action="open-examples"], [data-action="open-key"]')?.dataset.action;
+    if (action === 'open-examples') openExamples();
+    if (action === 'open-key') openDrawer('key');
+  });
 
   query('#message-form').onsubmit = (event) => {
     event.preventDefault();
@@ -123,15 +177,28 @@ function bindControls() {
     }
   };
 
-  query('#tabs').onclick = (event) => {
-    const tabButton = event.target.closest('button[data-tab]');
-    if (!tabButton) return;
-    document.querySelectorAll('#tabs button').forEach((button) => button.classList.toggle('active', button === tabButton));
-    document.querySelectorAll('.tab').forEach((tab) => tab.classList.toggle('active', tab.id === `tab-${tabButton.dataset.tab}`));
+  query('#examples-button').onclick = openExamples;
+  query('#examples-close-button').onclick = () => query('#examples-dialog').close();
+  closeOnBackdropClick(query('#examples-dialog'));
+  query('#key-status-button').onclick = () => openDrawer('key');
+  query('#panel-button').onclick = () => openDrawer('session');
+  query('.view-switch').onclick = (event) => {
+    const button = event.target.closest('[data-view]');
+    if (button) showView(button.dataset.view);
   };
 
+  bindDrawer();
   bindApiKeyPanel();
-  bindIntro();
+  bindTheme();
+  bindPlayer();
+  bindIntro({
+    onReplay: () => (appState.replays.has(DEFAULT_REPLAY_CASE) ? playReplay(DEFAULT_REPLAY_CASE) : openExamples()),
+    onKey: () => {
+      if (getUserApiKey()) return;
+      openDrawer('key');
+      query('#api-key-input').focus();
+    },
+  });
 }
 
 bindControls();
@@ -141,3 +208,4 @@ try {
 } catch (error) {
   document.body.insertAdjacentHTML('afterbegin', `<div class="alert critical startup">No se pudo iniciar la UI: ${escapeHtml(error.message)}</div>`);
 }
+

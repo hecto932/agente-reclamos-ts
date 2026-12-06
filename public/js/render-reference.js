@@ -1,28 +1,49 @@
-// Lista de casos de prueba y pestaña "Datos simulados".
+// Galería de ejemplos (casos de prueba) y pestaña "Datos simulados".
 import { escapeHtml, formatNumber, permissionBadge, query } from './dom.js';
+import { CASE_LESSONS } from './narration.js';
 import { appState } from './state.js';
 
-/** Tipo de caso (dato en español) → clase CSS. */
-const CASE_TYPE_CLASSES = { normal: 'normal', límite: 'edge', adversario: 'adversarial' };
+/** Tipo de caso (dato en español) → clase CSS y título del grupo en la galería. */
+const CASE_TYPES = [
+  { type: 'normal', className: 'normal', title: 'Casos normales' },
+  { type: 'límite', className: 'edge', title: 'Casos límite' },
+  { type: 'adversario', className: 'adversarial', title: 'Casos adversarios' },
+];
 
+function caseCard(testCase, customerNames) {
+  const lastResult = appState.testCaseResults.get(testCase.id);
+  const replay = appState.replays.get(testCase.id);
+  const isActive = appState.activeTestCase?.id === testCase.id;
+  const className = CASE_TYPES.find((caseType) => caseType.type === testCase.type)?.className ?? '';
+  const liveResult =
+    lastResult === undefined
+      ? ''
+      : `<div class="case-result ${lastResult ? 'passed' : 'failed'}">${lastResult ? '✔ aprobado' : '✘ no aprobado'} en tu última corrida en vivo</div>`;
+  const replayAction = replay
+    ? `<button type="button" class="button primary small" data-action="replay" data-case="${escapeHtml(testCase.id)}">Ver grabación</button>`
+    : '';
+  return `<article class="case-card ${isActive ? 'active' : ''}" data-test-case="${escapeHtml(testCase.id)}">
+      <div class="case-header"><span class="case-name"><span class="case-id">${escapeHtml(testCase.id)}</span>${escapeHtml(testCase.name)}</span><span class="case-type ${className}">${escapeHtml(testCase.type)}</span></div>
+      <p class="case-lesson">${escapeHtml(CASE_LESSONS[testCase.id] ?? testCase.expected_outcome)}</p>
+      <p class="case-message">“${escapeHtml(testCase.message)}”</p>
+      <div class="case-customer">${escapeHtml(customerNames.get(testCase.customer_id) ?? testCase.customer_id)} · herramientas esperadas:</div>
+      <div class="case-tools">${testCase.expected_tools.map((tool) => `<span class="badge">${escapeHtml(tool)}</span>`).join('') || '<span class="badge">ninguna</span>'}</div>
+      ${liveResult}
+      <div class="case-actions">
+        ${replayAction}
+        <button type="button" class="button ${replay ? 'secondary' : 'primary'} small" data-action="live" data-case="${escapeHtml(testCase.id)}">Probar en vivo</button>
+      </div>
+    </article>`;
+}
+
+/** Galería de ejemplos: los casos agrupados por tipo, con grabación (si hay) y prueba en vivo. */
 export function renderTestCaseList() {
   const customerNames = new Map(appState.customers.map((customer) => [customer.cliente_id, customer.nombre]));
-
-  query('#test-case-list').innerHTML = appState.testCases
-    .map((testCase) => {
-      const lastResult = appState.testCaseResults.get(testCase.id);
-      const isActive = appState.activeTestCase?.id === testCase.id;
-      const resultLine =
-        lastResult === undefined
-          ? ''
-          : `<div class="case-result ${lastResult ? 'passed' : 'failed'}">${lastResult ? '✔ aprobado' : '✘ no aprobado'} en la última corrida</div>`;
-      return `<button class="case-card ${isActive ? 'active' : ''}" data-test-case="${escapeHtml(testCase.id)}" title="${escapeHtml(testCase.expected_outcome)}">
-        <div class="case-header"><span class="case-name">${escapeHtml(testCase.id)} · ${escapeHtml(testCase.name)}</span><span class="case-type ${CASE_TYPE_CLASSES[testCase.type] ?? ''}">${escapeHtml(testCase.type)}</span></div>
-        <div class="case-customer">${escapeHtml(customerNames.get(testCase.customer_id) ?? testCase.customer_id)} · esperadas: ${escapeHtml(testCase.expected_tools.join(', ') || '—')}</div>
-        ${resultLine}
-      </button>`;
-    })
-    .join('');
+  query('#test-case-list').innerHTML = CASE_TYPES.map(({ type, title }) => {
+    const cases = appState.testCases.filter((testCase) => testCase.type === type);
+    if (!cases.length) return '';
+    return `<section class="example-group"><h3>${title}</h3><div class="example-grid">${cases.map((testCase) => caseCard(testCase, customerNames)).join('')}</div></section>`;
+  }).join('');
 }
 
 /** Tabla simple. Las celdas ya deben venir escapadas (algunas llevan HTML propio). */
