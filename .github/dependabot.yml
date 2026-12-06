@@ -1,4 +1,4 @@
-# Mantiene al día las dependencias de npm. El SDK de Anthropic es el código que maneja la key del visitante.
+# Mantiene al día las dependencias. Cada PR pasa por el CI (.github/workflows/ci.yml) antes de poder mezclarse.
 version: 2
 updates:
   - package-ecosystem: npm
@@ -6,6 +6,21 @@ updates:
     schedule:
       interval: weekly
     open-pull-requests-limit: 5
+    # No proponer una versión recién publicada: da tiempo a que se detecte un paquete comprometido.
+    cooldown:
+      default-days: 7
     groups:
+      # Herramientas de desarrollo y build, juntas.
       menores:
         update-types: [minor, patch]
+        exclude-patterns:
+          # El SDK de Anthropic es el código que maneja la key del visitante: siempre en su propio PR,
+          # con versión exacta en package.json, para revisar su changelog antes de mezclarlo.
+          - '@anthropic-ai/sdk'
+
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    cooldown:
+      default-days: 7

@@ -1,0 +1,59 @@
+# Corre en cada PR y en cada push a master. Es la red que frena un cambio (propio o de Dependabot) que rompa
+# las garantías de la key: la CSP, el destino de la key, el render seguro y los canales de exfiltración.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [master]
+
+# Este flujo solo lee el código: no puede escribir en el repo ni publicar nada.
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  verificar:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      # Las acciones van fijadas por commit (no por etiqueta): una etiqueta se puede mover, un commit no.
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Instalar exactamente lo que dice package-lock.json
+        run: npm ci
+
+      - name: Firmas del registro y vulnerabilidades conocidas
+        run: |
+          npm audit signatures
+          npm audit --audit-level=high
+
+      - name: Tipos
+        run: npm run typecheck
+
+      - name: Pruebas unitarias con cobertura
+        run: npm run test:coverage
+
+      - name: Build del sitio (el mismo comando que usa Vercel)
+        run: npm run build:vercel
+
+      - name: El sitio compilado no contiene nada con forma de API key
+        run: |
+          if grep -rEl 'sk-ant-[A-Za-z0-9_-]{13,}' .vercel/output/static; then
+            echo "Hay algo con forma de API key en el sitio compilado" >&2
+            exit 1
+          fi
+
+      - name: Pruebas en el navegador (UI, key en memoria y matriz de exfiltración)
+        run: npm run test:e2e
+        env:
+          CHROME_PATH: /usr/bin/google-chrome

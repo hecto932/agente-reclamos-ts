@@ -7,7 +7,8 @@ import { pickWebEnv } from '../src/web/web-env.js';
 export const projectRoot = fileURLToPath(new URL('..', import.meta.url));
 export const DEFAULT_ENGINE_OUTFILE = `${projectRoot}public/build/engine.js`;
 
-export function webBuildOptions(outfile = DEFAULT_ENGINE_OUTFILE): BuildOptions {
+/** `env`: de dónde salen las variables de la lista blanca (por defecto, el entorno del proceso). */
+export function webBuildOptions(outfile = DEFAULT_ENGINE_OUTFILE, env: Record<string, string | undefined> = process.env): BuildOptions {
   return {
     entryPoints: [`${projectRoot}src/web/engine.ts`],
     outfile,
@@ -21,7 +22,7 @@ export function webBuildOptions(outfile = DEFAULT_ENGINE_OUTFILE): BuildOptions 
     sourcemap: 'linked',
     legalComments: 'none',
     // Solo la lista blanca de src/web/web-env.ts entra al bundle: nunca keys ni secretos del entorno.
-    define: { __WEB_ENV__: JSON.stringify(pickWebEnv(process.env)) },
+    define: { __WEB_ENV__: JSON.stringify(pickWebEnv(env)) },
     logLevel: 'info',
   };
 }

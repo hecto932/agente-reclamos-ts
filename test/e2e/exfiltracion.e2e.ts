@@ -104,6 +104,8 @@ interface Channel {
   marker?: string;
   /** Espera propia (WebRTC tarda más en empezar a mandar paquetes). */
   waitMs?: number;
+  /** El canal depende de la red de la máquina (WebRTC en un runner de CI): si aquí no sale nada, la prueba se omite. */
+  dependsOnNetwork?: boolean;
 }
 
 const element = (tag: string, attribute: string) => `const e = document.createElement('${tag}'); e.${attribute} = URL; document.body.append(e);`;
@@ -151,6 +153,7 @@ const KNOWN_LIMITS: Channel[] = [
     target: 'attacker',
     marker: 'udp:stun',
     waitMs: 4000,
+    dependsOnNetwork: true,
     attempt: `const pc = new RTCPeerConnection({ iceServers: [{ urls: 'stun:127.0.0.1:' + STUN_PORT }] }); pc.createDataChannel('x'); pc.createOffer().then((offer) => pc.setLocalDescription(offer));`,
   },
   {
@@ -188,7 +191,10 @@ BLOCKED.forEach((channel, index) => {
 });
 
 KNOWN_LIMITS.forEach((channel, index) => {
-  test(`límite conocido (el dato sale): ${channel.name}`, { skip }, async () => {
-    assert.equal(await leaked(channel, 100 + index), true, `${channel.name} ya no deja salir el dato: actualiza docs/seguridad.md y pásalo a BLOQUEADOS`);
+  test(`límite conocido (el dato sale): ${channel.name}`, { skip }, async (context) => {
+    const didLeak = await leaked(channel, 100 + index);
+    // Que aquí no salga no prueba que esté bloqueado: la documentación sigue tratándolo como un límite.
+    if (!didLeak && channel.dependsOnNetwork) return context.skip('en esta máquina el canal no mandó nada (depende de la red)');
+    assert.equal(didLeak, true, `${channel.name} ya no deja salir el dato: actualiza docs/seguridad.md y pásalo a BLOQUEADOS`);
   });
 });
