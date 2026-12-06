@@ -1,7 +1,7 @@
 // Cliente mínimo de Chromium por CDP (Chrome DevTools Protocol), sin dependencias: usa el WebSocket global de Node
 // y un Chromium ya instalado. Lo comparten las pruebas e2e (test/e2e) y la grabación de ejemplos (scripts/record-replays.ts).
 // Ruta propia con CHROME_PATH; si no, se busca en la caché de Playwright (~/.cache/ms-playwright).
-import { spawn } from 'node:child_process';
+import { spawn, type ChildProcess } from 'node:child_process';
 import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -59,16 +59,33 @@ export interface Browser {
   close(): Promise<void>;
 }
 
-async function waitForDevToolsPort(profileDir: string): Promise<number> {
+/** Cuánto se espera a que Chromium abra el puerto de depuración (el primer arranque en un runner de CI es lento). */
+const STARTUP_TIMEOUT_MS = 30_000;
+
+/**
+ * Espera el puerto de depuración por dos vías, la que llegue primero:
+ *   - lo que Chromium escribe en stderr ("DevTools listening on ws://127.0.0.1:PUERTO/…");
+ *   - el archivo DevToolsActivePort del perfil.
+ * El archivo solo no basta: un Chrome confinado (snap, AppArmor) tiene su propio /tmp y el archivo no se ve desde fuera.
+ * Si Chromium termina antes o se agota el tiempo, el error trae lo último que dijo por stderr.
+ */
+async function waitForDevToolsPort(chrome: ChildProcess, profileDir: string, announcedPort: () => number | null, stderrTail: () => string): Promise<number> {
   const portFile = join(profileDir, 'DevToolsActivePort');
-  for (let attempt = 0; attempt < 100; attempt++) {
+  const deadline = Date.now() + STARTUP_TIMEOUT_MS;
+  while (Date.now() < deadline) {
+    const announced = announcedPort();
+    if (announced) return announced;
     if (existsSync(portFile)) {
       const [port] = readFileSync(portFile, 'utf8').split('\n');
       if (port) return Number(port);
     }
-    await sleep(100);
+    if (chrome.exitCode !== null || chrome.pid === undefined) {
+      await sleep(50); // deja llegar el motivo (stderr o el error de spawn)
+      throw new Error(`Chromium no arrancó (código ${chrome.exitCode}).\n${stderrTail()}`);
+    }
+    await sleep(50);
   }
-  throw new Error('Chromium no abrió el puerto de depuración');
+  throw new Error(`Chromium no abrió el puerto de depuración en ${STARTUP_TIMEOUT_MS / 1000} s.\n${stderrTail()}`);
 }
 
 /**
@@ -78,9 +95,25 @@ async function waitForDevToolsPort(profileDir: string): Promise<number> {
 export async function launchBrowser(chromePath: string, extraFlags: string[] = []): Promise<Browser> {
   const profileDir = mkdtempSync(join(tmpdir(), 'ta-chromium-'));
   const flags = ['--headless', '--no-sandbox', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`, ...extraFlags];
-  const chrome = spawn(chromePath, [...flags, 'about:blank'], { stdio: 'ignore' });
+  const chrome = spawn(chromePath, [...flags, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  let stderr = '';
+  let announcedPort: number | null = null;
+  chrome.stderr!.on('data', (chunk: Buffer) => {
+    stderr += chunk.toString();
+    announcedPort ??= Number(/DevTools listening on ws:\/\/[^/]*:(\d+)\//.exec(stderr)?.[1]) || null;
+    stderr = stderr.slice(-4000); // solo el final: basta para explicar un arranque fallido
+  });
+  chrome.once('error', (error) => (stderr += `\n${error.message}`));
 
-  const devToolsPort = await waitForDevToolsPort(profileDir);
+  let devToolsPort: number;
+  try {
+    devToolsPort = await waitForDevToolsPort(chrome, profileDir, () => announcedPort, () => stderr.trim());
+  } catch (error) {
+    // Sin esto, un Chromium que no arrancó bien queda vivo y el proceso de pruebas no termina nunca.
+    chrome.kill('SIGKILL');
+    rmSync(profileDir, { recursive: true, force: true });
+    throw error;
+  }
   const targets = (await (await fetch(`http://127.0.0.1:${devToolsPort}/json`)).json()) as { type: string; webSocketDebuggerUrl: string }[];
   const socket = new WebSocket(targets.find((target) => target.type === 'page')!.webSocketDebuggerUrl);
   await new Promise((resolve) => socket.addEventListener('open', resolve));

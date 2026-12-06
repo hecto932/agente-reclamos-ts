@@ -54,6 +54,8 @@ jobs:
           fi
 
       - name: Pruebas en el navegador (UI, key en memoria y matriz de exfiltración)
+        # Local tarda medio minuto: si pasa de 5, algo quedó colgado y no vale la pena esperar el tope del job.
+        timeout-minutes: 5
         run: npm run test:e2e
         env:
           CHROME_PATH: /usr/bin/google-chrome
