@@ -175,7 +175,7 @@ Al entrar, una bienvenida en 3 pasos (una vez por pestaña) explica cómo funcio
 - **Detener** (y también *Olvidar*) corta la llamada a Claude que esté en curso y deshace ese mensaje.
 - Si pegas la key por error en el chat, el mensaje **no se envía** ni se dibuja.
 - Tu navegador la manda **directo a `api.anthropic.com`** (header `Authorization`), solo al enviar un mensaje. Se crea un cliente nuevo por mensaje y no se guarda en la sesión, el historial, el registro ni los eventos. Si aparece en un error, se muestra redactada (`sk-ant-***`).
-- **Compruébalo:** F12 → *Red*, envía un mensaje: la única petición con tu key es a `api.anthropic.com/v1/messages`. En *Fuentes* puedes leer el código TypeScript original (sourcemap).
+- **Compruébalo:** F12 → *Red*, envía un mensaje: la única petición con tu key es a `api.anthropic.com/v1/messages`. El código que corre se puede comparar con el repositorio (`npm run verify:deploy`); si el hosting publica el sourcemap, en *Fuentes* se ve además el TypeScript original.
 - **Lo que no se puede garantizar:** que el código publicado sea siempre el del repositorio (se puede comprobar con `npm run verify:deploy`), ni lo que hagan las extensiones del navegador con permiso para leer páginas. Por eso conviene una key de corta duración y con límite de gasto. Ver [`docs/seguridad.md`](docs/seguridad.md).
 
 **Cómo crear una key segura** ([Get your Claude API key](https://platform.claude.com/docs/en/get-api-key), [Developer API keys](https://platform.claude.com/docs/en/manage-claude/api-keys))
