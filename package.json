@@ -30,7 +30,7 @@
     "record:replays": "tsx scripts/record-replays.ts"
   },
   "dependencies": {
-    "@anthropic-ai/sdk": "1.16.0"
+    "@anthropic-ai/sdk": "1.20.0"
   },
   "devDependencies": {
     "@types/node": "^26.6.11",
